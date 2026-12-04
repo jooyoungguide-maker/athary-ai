@@ -1,0 +1,6 @@
+{
+  "name": "أثري AI — Athary AI",
+  "description": "Interactive Egyptology AI companion for exploring Ancient Egyptian history, monuments, pharaohs, hieroglyphs, and archaeological discoveries.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

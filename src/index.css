@@ -1,0 +1,54 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    font-family: "Plus Jakarta Sans", "Alexandria", system-ui, -apple-system, sans-serif;
+  }
+}
+
+.athary-library {
+  font-family: "Alexandria", "Plus Jakarta Sans", system-ui, sans-serif;
+  letter-spacing: 0;
+}
+
+/* Deep royal indigo-to-black radial atmosphere matching Athary AI */
+.athary-bg {
+  background:
+    radial-gradient(ellipse 90% 65% at 50% 42%, #13008a 0%, #090057 42%, #04002b 76%, #01000d 100%);
+}
+
+/* Subtle custom scrollbar for chat stream & drawer history */
+.athary-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.athary-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.athary-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 9999px;
+}
+
+.athary-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
