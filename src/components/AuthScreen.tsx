@@ -153,133 +153,137 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
             </h1>
           </div>
 
-          {/* Dark Charcoal Card */}
+          {/* Dark Outer Card with Inset Inner Panel matching screenshot */}
           <form
             id="athary-auth-form"
             onSubmit={handleSubmit}
-            className="w-full bg-[#1c1c1e] rounded-[34px] px-6 py-7 sm:px-8 sm:py-8 shadow-[0_24px_65px_rgba(0,0,0,0.72)] border border-white/[0.04]"
+            className="w-full bg-[#141416] rounded-[34px] px-4 py-5 sm:px-5 sm:py-6 shadow-[0_24px_65px_rgba(0,0,0,0.72)] border border-white/[0.04]"
           >
-            {/* Google Sign-In Button */}
-            <button
-              type="button"
-              onClick={handleGoogleSignIn}
-              className="w-full min-h-[54px] bg-white hover:bg-neutral-100 active:scale-[0.99] text-[#1c1c1e] font-semibold text-[15px] rounded-full px-6 flex items-center justify-center gap-3.5 transition-all cursor-pointer shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4285F4]"
-            >
-              <GoogleLogo size={22} />
-              <span className="whitespace-nowrap">Sign in with Google</span>
-            </button>
+            <div className="mx-2 sm:mx-3 bg-[#1e1e21] rounded-2xl px-4 sm:px-5 pt-2.5 pb-6">
+              {/* Google Sign-In Button overhanging the inner panel */}
+              <div className="-mx-5 sm:-mx-6">
+                <button
+                  type="button"
+                  onClick={handleGoogleSignIn}
+                  className="w-full min-h-[54px] bg-[#d9d9d9] hover:bg-[#e4e4e4] active:scale-[0.99] text-[#1c1c1e] font-semibold text-[15px] rounded-full px-6 flex items-center justify-center gap-3.5 transition-all cursor-pointer shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4285F4]"
+                >
+                  <GoogleLogo size={22} />
+                  <span className="whitespace-nowrap">Sign in with Google</span>
+                </button>
+              </div>
 
-            <div className="mt-6 space-y-4">
-              {isSignUp && (
-                <div className="space-y-4">
-                  {/* Optional circular avatar upload on sign-up */}
-                  <div className="flex items-center gap-3.5">
-                    <button
-                      type="button"
-                      onClick={() => avatarInputRef.current?.click()}
-                      title="Upload profile photo"
-                      className="relative group rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4f46e5] shrink-0 cursor-pointer"
-                    >
-                      <UserAvatar
-                        name={name || "Y"}
-                        avatarUrl={avatarUrl}
-                        size={48}
-                      />
-                      <span className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-[#2b2b30] border border-white/15 flex items-center justify-center text-white/90 group-hover:bg-[#1400cc] transition-colors">
-                        <Camera className="w-2.5 h-2.5" />
-                      </span>
-                    </button>
-                    <div className="flex-1 min-w-0">
-                      <label
-                        htmlFor="auth-name"
-                        className="block text-sm font-medium text-white/90 mb-1.5"
+              <div className="mt-6 space-y-4">
+                {isSignUp && (
+                  <div className="space-y-4">
+                    {/* Optional circular avatar upload on sign-up */}
+                    <div className="flex items-center gap-3.5">
+                      <button
+                        type="button"
+                        onClick={() => avatarInputRef.current?.click()}
+                        title="Upload profile photo"
+                        className="relative group rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4f46e5] shrink-0 cursor-pointer"
                       >
-                        Full name
-                      </label>
+                        <UserAvatar
+                          name={name || "Y"}
+                          avatarUrl={avatarUrl}
+                          size={48}
+                        />
+                        <span className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-[#2b2b30] border border-white/15 flex items-center justify-center text-white/90 group-hover:bg-[#1400cc] transition-colors">
+                          <Camera className="w-2.5 h-2.5" />
+                        </span>
+                      </button>
+                      <div className="flex-1 min-w-0">
+                        <label
+                          htmlFor="auth-name"
+                          className="block text-sm font-medium text-white/95 mb-1.5"
+                        >
+                          Full name
+                        </label>
+                        <input
+                          id="auth-name"
+                          type="text"
+                          value={name}
+                          onChange={(e) => setName(e.target.value)}
+                          placeholder="Full name"
+                          autoComplete="name"
+                          className="w-full h-14 bg-[#2f2f33] hover:bg-[#35353a] focus:bg-[#35353a] text-white placeholder-white/40 rounded-full px-5 text-sm outline-none ring-1 ring-white/[0.06] focus:ring-2 focus:ring-[#3b28e0] transition-all"
+                        />
+                      </div>
                       <input
-                        id="auth-name"
-                        type="text"
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        placeholder="Youssef ahmed"
-                        autoComplete="name"
-                        className="w-full h-12 bg-[#252528] hover:bg-[#2a2a2e] focus:bg-[#2a2a2e] text-white placeholder-white/30 rounded-full px-5 text-sm outline-none ring-1 ring-white/[0.06] focus:ring-2 focus:ring-[#3b28e0] transition-all"
+                        ref={avatarInputRef}
+                        type="file"
+                        accept="image/*"
+                        onChange={handleAvatarUpload}
+                        className="hidden"
                       />
                     </div>
+                  </div>
+                )}
+
+                <div>
+                  <label
+                    htmlFor="auth-email"
+                    className="block text-sm font-medium text-white/95 mb-2 pl-1"
+                  >
+                    Enter your email
+                  </label>
+                  <input
+                    id="auth-email"
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="Email"
+                    autoComplete="email"
+                    className="w-full h-14 bg-[#2f2f33] hover:bg-[#35353a] focus:bg-[#35353a] text-white placeholder-white/40 rounded-full px-5 text-sm outline-none ring-1 ring-white/[0.06] focus:ring-2 focus:ring-[#3b28e0] transition-all"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="auth-password"
+                    className="block text-sm font-medium text-white/95 mb-2 pl-1"
+                  >
+                    Password
+                  </label>
+                  <div className="relative flex items-center">
                     <input
-                      ref={avatarInputRef}
-                      type="file"
-                      accept="image/*"
-                      onChange={handleAvatarUpload}
-                      className="hidden"
+                      id="auth-password"
+                      type={showPassword ? "text" : "password"}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••"
+                      autoComplete={
+                        isSignUp ? "new-password" : "current-password"
+                      }
+                      className="w-full h-14 bg-[#2f2f33] hover:bg-[#35353a] focus:bg-[#35353a] text-white placeholder-white/40 rounded-full pl-5 pr-12 text-sm outline-none ring-1 ring-white/[0.06] focus:ring-2 focus:ring-[#3b28e0] transition-all"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={
+                        showPassword ? "Hide password" : "Show password"
+                      }
+                      className="absolute right-2 w-10 h-10 rounded-full flex items-center justify-center text-white/50 hover:text-white transition-colors cursor-pointer"
+                    >
+                      {showPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
                   </div>
                 </div>
+              </div>
+
+              {errorMsg && (
+                <p
+                  role="alert"
+                  className="mt-4 text-xs sm:text-sm text-amber-300 bg-amber-500/10 border border-amber-400/20 rounded-2xl px-4 py-2.5"
+                >
+                  {errorMsg}
+                </p>
               )}
-
-              <div>
-                <label
-                  htmlFor="auth-email"
-                  className="block text-sm font-medium text-white/90 mb-2 pl-2"
-                >
-                  Enter your email
-                </label>
-                <input
-                  id="auth-email"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Email"
-                  autoComplete="email"
-                  className="w-full h-12 bg-[#252528] hover:bg-[#2a2a2e] focus:bg-[#2a2a2e] text-white placeholder-white/25 rounded-full px-5 text-sm outline-none ring-1 ring-white/[0.06] focus:ring-2 focus:ring-[#3b28e0] transition-all"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="auth-password"
-                  className="block text-sm font-medium text-white/90 mb-2 pl-2"
-                >
-                  Password
-                </label>
-                <div className="relative flex items-center">
-                  <input
-                    id="auth-password"
-                    type={showPassword ? "text" : "password"}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    autoComplete={
-                      isSignUp ? "new-password" : "current-password"
-                    }
-                    className="w-full h-12 bg-[#252528] hover:bg-[#2a2a2e] focus:bg-[#2a2a2e] text-white placeholder-white/25 rounded-full pl-5 pr-12 text-sm outline-none ring-1 ring-white/[0.06] focus:ring-2 focus:ring-[#3b28e0] transition-all"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={
-                      showPassword ? "Hide password" : "Show password"
-                    }
-                    className="absolute right-1.5 w-10 h-10 rounded-full flex items-center justify-center text-white/50 hover:text-white transition-colors cursor-pointer"
-                  >
-                    {showPassword ? (
-                      <EyeOff className="w-4 h-4" />
-                    ) : (
-                      <Eye className="w-4 h-4" />
-                    )}
-                  </button>
-                </div>
-              </div>
             </div>
-
-            {errorMsg && (
-              <p
-                role="alert"
-                className="mt-4 text-xs sm:text-sm text-amber-300 bg-amber-500/10 border border-amber-400/20 rounded-2xl px-4 py-2.5"
-              >
-                {errorMsg}
-              </p>
-            )}
           </form>
 
           {/* Toggle Sign in / Sign up */}

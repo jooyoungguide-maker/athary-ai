@@ -1,10 +1,10 @@
 import "dotenv/config";
-import express, { Request, Response } from "express";
+import express, { type Request, type Response } from "express";
 import path from "path";
 import { fileURLToPath } from "url";
 import { GoogleGenAI } from "@google/genai";
 import {
-  CatalogCategory,
+  type CatalogCategory,
   EGYPT_VISUAL_CATALOG,
   findCatalogMatches,
 } from "./server/egyptCatalog.ts";
@@ -13,7 +13,7 @@ import {
   resolveEgyptImage,
 } from "./server/imageResolver.ts";
 import {
-  ActivityEventType,
+  type ActivityEventType,
   appendActivityLog,
   buildExcelBuffer,
   buildSheetValues,
