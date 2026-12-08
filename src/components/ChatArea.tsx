@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { FileText, ImageOff } from "lucide-react";
+import { Check, Copy, FileText, ImageOff } from "lucide-react";
 import { motion } from "motion/react";
 import { AiImagePayload, ChatMessage } from "../types/chat";
 import { AtharyEmblem } from "./BrandAssets";
@@ -10,11 +10,13 @@ interface ChatAreaProps {
 }
 
 /**
- * Renders inline bold (**text**) and inline code (`code`) safely as React nodes.
+ * Renders inline bold (**text**), inline code (`code`), markdown links ([label](url)),
+ * and bare https:// URLs safely as React nodes.
  */
 function renderInlineFormatting(text: string): React.ReactNode[] {
   const parts: React.ReactNode[] = [];
-  const tokenRegex = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+  const tokenRegex =
+    /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<>()]+)/g;
   let lastIdx = 0;
   let match: RegExpExecArray | null;
   let keyCounter = 0;
@@ -39,6 +41,35 @@ function renderInlineFormatting(text: string): React.ReactNode[] {
           {token.slice(1, -1)}
         </code>
       );
+    } else if (token.startsWith("[")) {
+      const linkMatch = token.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
+      if (linkMatch) {
+        parts.push(
+          <a
+            key={keyCounter++}
+            href={linkMatch[2]}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[#f4d35e] underline underline-offset-4 hover:text-white transition-colors break-all"
+          >
+            {linkMatch[1]}
+          </a>
+        );
+      } else {
+        parts.push(token);
+      }
+    } else if (token.startsWith("http://") || token.startsWith("https://")) {
+      parts.push(
+        <a
+          key={keyCounter++}
+          href={token}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-[#f4d35e] underline underline-offset-4 hover:text-white transition-colors break-all"
+        >
+          {token}
+        </a>
+      );
     }
     lastIdx = tokenRegex.lastIndex;
   }
@@ -51,8 +82,7 @@ function renderInlineFormatting(text: string): React.ReactNode[] {
 }
 
 /**
- * Clean, safe Markdown-like renderer for Egyptology responses
- * (headings, bullet lists, numbered lists, paragraphs).
+ * Clean, safe Markdown-like renderer supporting headings, lists, paragraphs, and fenced code blocks.
  */
 const FormattedMessageText: React.FC<{ text: string }> = ({ text }) => {
   if (!text) return null;
@@ -61,6 +91,9 @@ const FormattedMessageText: React.FC<{ text: string }> = ({ text }) => {
   const blocks: React.ReactNode[] = [];
   let listItems: string[] = [];
   let listType: "ul" | "ol" | null = null;
+  let inCodeBlock = false;
+  let codeLines: string[] = [];
+  let codeLang = "";
   let blockKey = 0;
 
   const flushList = () => {
@@ -94,8 +127,49 @@ const FormattedMessageText: React.FC<{ text: string }> = ({ text }) => {
     listType = null;
   };
 
+  const flushCode = () => {
+    if (codeLines.length === 0) return;
+    blocks.push(
+      <div
+        key={blockKey++}
+        dir="ltr"
+        className="rounded-2xl bg-[#111114] border border-white/[0.08] overflow-hidden my-2"
+      >
+        {codeLang && (
+          <div className="px-3.5 py-1.5 text-[11px] uppercase tracking-wider text-white/50 border-b border-white/[0.06] bg-white/[0.02]">
+            {codeLang}
+          </div>
+        )}
+        <pre className="p-3.5 overflow-x-auto text-[13px] leading-relaxed text-[#e6e6ff] font-mono">
+          <code>{codeLines.join("\n")}</code>
+        </pre>
+      </div>
+    );
+    codeLines = [];
+    codeLang = "";
+  };
+
   for (const rawLine of lines) {
-    const line = rawLine.trim();
+    const trimmed = rawLine.trim();
+
+    if (trimmed.startsWith("```")) {
+      if (inCodeBlock) {
+        flushCode();
+        inCodeBlock = false;
+      } else {
+        flushList();
+        inCodeBlock = true;
+        codeLang = trimmed.slice(3).trim();
+      }
+      continue;
+    }
+
+    if (inCodeBlock) {
+      codeLines.push(rawLine);
+      continue;
+    }
+
+    const line = trimmed;
 
     if (!line) {
       flushList();
@@ -145,6 +219,7 @@ const FormattedMessageText: React.FC<{ text: string }> = ({ text }) => {
     );
   }
 
+  flushCode();
   flushList();
 
   return <div className="space-y-2.5">{blocks}</div>;
@@ -183,6 +258,42 @@ const AiImageCard: React.FC<{ img: AiImagePayload }> = ({ img }) => {
         </figcaption>
       )}
     </figure>
+  );
+};
+
+const CopyMessageButton: React.FC<{ text: string }> = ({ text }) => {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch {
+      // Ignore clipboard permission errors
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={handleCopy}
+      title="Copy answer"
+      aria-label="Copy answer"
+      className="mt-2.5 inline-flex items-center gap-1.5 text-xs text-white/45 hover:text-white/85 transition-colors cursor-pointer"
+    >
+      {copied ? (
+        <>
+          <Check className="w-3.5 h-3.5 text-emerald-400" />
+          <span className="text-emerald-400">Copied</span>
+        </>
+      ) : (
+        <>
+          <Copy className="w-3.5 h-3.5" />
+          <span>Copy</span>
+        </>
+      )}
+    </button>
   );
 };
 
@@ -258,7 +369,10 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ messages, isLoading }) => {
                   )}
 
                   {msg.text && (
-                    <p className="text-[15px] leading-relaxed whitespace-pre-wrap break-words">
+                    <p
+                      dir="auto"
+                      className="text-[15px] leading-relaxed whitespace-pre-wrap break-words"
+                    >
                       {msg.text}
                     </p>
                   )}
@@ -302,6 +416,10 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ messages, isLoading }) => {
                     ))}
                   </div>
                 )}
+
+                {!msg.isError && msg.text && (
+                  <CopyMessageButton text={msg.text} />
+                )}
               </div>
             </motion.div>
           );
@@ -315,7 +433,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ messages, isLoading }) => {
               className="mt-1 hidden sm:block"
             />
             <div className="bg-[#1c1c1e] border border-white/[0.06] rounded-3xl px-5 py-3.5 shadow-[0_12px_34px_rgba(0,0,0,0.5)] flex items-center gap-2.5 text-sm text-white/75">
-              <span>Exploring Egyptian archives</span>
+              <span>Athary AI is thinking</span>
               <span className="inline-flex gap-1" aria-hidden="true">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#f4d35e] animate-bounce [animation-delay:-0.2s]" />
                 <span className="w-1.5 h-1.5 rounded-full bg-[#f4d35e] animate-bounce [animation-delay:-0.1s]" />

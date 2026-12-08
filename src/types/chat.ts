@@ -6,7 +6,7 @@ export interface UserProfile {
 }
 
 export interface StoredAccount extends UserProfile {
-  password: string;
+  password?: string;
   createdAt: number;
 }
 

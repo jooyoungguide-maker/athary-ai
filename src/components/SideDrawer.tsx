@@ -2,7 +2,6 @@ import React, { useEffect, useRef } from "react";
 import {
   BookOpen,
   Camera,
-  FileSpreadsheet,
   LogOut,
   MessageSquare,
   Plus,
@@ -21,7 +20,6 @@ interface SideDrawerProps {
   activeChatId: string | null;
   onNewChat: () => void;
   onOpenAtlas: () => void;
-  onOpenActivityExport: () => void;
   onSelectChat: (chatId: string) => void;
   onDeleteChat: (chatId: string) => void;
   onUpdateAvatar: (avatarDataUrl: string) => void;
@@ -49,7 +47,6 @@ export const SideDrawer: React.FC<SideDrawerProps> = ({
   activeChatId,
   onNewChat,
   onOpenAtlas,
-  onOpenActivityExport,
   onSelectChat,
   onDeleteChat,
   onUpdateAvatar,
@@ -174,19 +171,6 @@ export const SideDrawer: React.FC<SideDrawerProps> = ({
             >
               <span>Library</span>
               <BookOpen className="w-4 h-4 text-[#f4d35e]" />
-            </button>
-
-            {/* Visitor Log, Excel & Google Drive Export */}
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onOpenActivityExport();
-              }}
-              className="mt-2 w-full min-h-[46px] bg-[#202024] hover:bg-[#2a2a30] text-white/95 text-[14px] font-medium rounded-2xl px-5 py-2.5 flex items-center justify-between border border-white/[0.06] transition-colors cursor-pointer"
-            >
-              <span>Excel & Google Drive</span>
-              <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
             </button>
 
             {/* Saved Chat History directly underneath New chat */}

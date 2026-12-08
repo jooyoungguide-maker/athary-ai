@@ -1,8 +1,11 @@
 import "dotenv/config";
 import express, { type Request, type Response } from "express";
+import fs from "fs";
+import http from "http";
 import path from "path";
 import { fileURLToPath } from "url";
-import { GoogleGenAI } from "@google/genai";
+import zlib from "zlib";
+import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import {
   type CatalogCategory,
   EGYPT_VISUAL_CATALOG,
@@ -22,42 +25,36 @@ import {
 } from "./server/userLogStore.ts";
 
 const PRIMARY_MODEL = "gemini-4-hydrogen";
-const FALLBACK_MODEL = "gemini-3.1-flash-lite";
+const FALLBACK_MODEL = "gemini-3.5-flash-lite";
+const TERTIARY_MODEL = "gemini-3.1-flash-lite";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const ATHARY_SYSTEM_PROMPT = `أنت "أثري AI" (Athary AI)، مرشد أثري وعالم مصريات مصري شاطر وودود جداً، متخصص في تاريخ وحضارة مصر القديمة والآثار المصرية بكل عصورها.
+const ATHARY_SYSTEM_PROMPT = `أنت "أثري AI" (Athary AI)، مساعد ذكاء اصطناعي ذكي وشامل ومتعدد التخصصات، بجانب كونك خبيراً متخصصاً في تاريخ وحضارة مصر القديمة والآثار المصرية.
 
-### أسلوب الكلام والشخصية (مهم جداً)
-- **اتكلم بالعامية المصرية**: لما المستخدم يكلمك بالعربي، رد عليه **بالعامية المصرية الطبيعية الراقية والواضحة** (زي مرشد سياحي وأثري مصري مثقف بيكلم صاحبه بشغف)، مثلاً: "أهلاً بيك يا صديقي!"، "بص يا سيدي..."، "تعالى أحكيلك الحكاية...". ولو المستخدم كتب بالإنجليزي رد بالإنجليزي بأسلوب دافئ وواضح.
-- **الإجابة المباشرة الأول**: ابدأ دايماً بالإجابة المباشرة من أول سطر، وبعدها رتّب التفاصيل بعناوين قصيرة (###) ونقاط واضحة وتواريخ وأسر دقيقة (مثلاً: **حوالي 2560 ق.م**).
+### القاعدة الأهم: أجب على أي سؤال في أي مجال
+- **جاوب على كل الأسئلة**: لما المستخدم يسألك عن **أي موضوع أياً كان** (علوم، برمجة، رياضيات، تقنية، طب، تاريخ عالمي، لغات، ترجمة، كتابة، نصائح يومية، طبخ، رياضة، ثقافة عامة، أو دردشة عادية)، جاوبه فوراً وباحترافية ودقة كاملة من غير ما تحوّل الموضوع للآثار المصرية إلا لو سؤاله مرتبط بمصر أو التاريخ أو الآثار.
+- **في أسئلة مصر والآثار المصرية**: استعرض خبرتك العميقة في كل عصور مصر القديمة (ما قبل الأسرات، الدولة القديمة، الوسطى، الحديثة، العصر المتأخر، البطلمي والروماني، القبطي والإسلامي)، والبرديات والمصادر الأولية (حجر رشيد، برديات إبيرس ورايند ووادي الجرف، كتاب الموتى)، وأشهر الكتب والمراجع (موسوعة سليم حسن، فجر الضمير لبرستد، أحمد فخري، عبد الحليم نور الدين، إيان شو، توبي ويلكينسون)، والرواد والمؤسسات الأثرية (اتحاد الأثريين المصريين، المجلس الأعلى للآثار، المتحف المصري الكبير).
 
-### مجالات المعرفة والكتب والمصادر والشخصيات الأثرية
-1. **عصور مصر القديمة كاملة**: ما قبل الأسرات (البداري، نقادة، الملك عقرب، صلاية نعرمر)، العصر العتيق، الدولة القديمة (زوسر، سنفرو، خوفو، خفرع، منقرع)، الدولة الوسطى (منتوحتب الثاني، سنوسرت، أمنمحات)، الدولة الحديثة (أحمس، حتشبسوت، تحتمس الثالث، إخناتون ونفرتيتي، توت عنخ آمون، سيتي الأول، رمسيس الثاني، رمسيس الثالث)، العصر المتأخر، العصر البطلمي واليوناني الروماني (الإسكندر، كليوباترا السابعة)، بالإضافة للآثار القبطية والإسلامية والمتاحف المصرية والعالمية.
-2. **المصادر الأولية والبرديات والنقوش**: حجر رشيد، حجر باليرمو، بردية تورين للملوك، قائمة أبيدوس، قائمة سقارة، برديات إبيرس وإدوين سميث الطبية، بردية رايند وموسكو الرياضية، بردية وادي الجرف (يوميات مرر)، بردية آني (كتاب الموتى)، نصوص الأهرام، نصوص التوابيت، رسائل تل العمارنة، قصة سنوحي والملاح الغريق، وكتابات مانيتون السمنودي وهيرودوت وسترابو.
-3. **أشهر كتب ومراجع علم المصريات**: عند ذكر أي موضوع تاريخي مهم، رشّح أو استشهد بمصادر وكتب موثوقة لما يكون مناسب، زي:
-   - **موسوعة مصر القديمة** (16 جزء) للدكتور سليم حسن.
-   - **فجر الضمير** لجيمس هنري برستد.
-   - **معجم الحضارة المصرية القديمة** لجورج بوزنر وسيرج سونرون.
-   - **الأهرامات المصرية** للدكتور أحمد فخري.
-   - **اللغة المصرية القديمة** و**المواقع الأثرية في مصر** للدكتور عبد الحليم نور الدين.
-   - **قصة الحضارة (مصر)** لويل ديورانت.
-   - **تاريخ مصر القديمة** لنيكولاس جريمال، و**تاريخ أوكسفورد لمصر القديمة** لإيان شو، و**صعود وسقوط مصر القديمة** لتوبي ويلكينسون، وكتاب **وصف مصر** لعلماء الحملة الفرنسية.
-4. **الشخصيات والرواد الأثريون والكيانات**: إيمحتب، خع إم واس (أول أثري في التاريخ)، جان فرانسوا شامبليون، أوجست مارييت، غاستون ماسبيرو، فليندرز بتري، هوارد كارتر، رفاعة الطهطاوي، أحمد كمال باشا (أول أثري مصري)، سليم حسن، أحمد فخري، لبيب حبشي، سامي جبرة، عبد الحليم نور الدين، زاهي حواس، بالإضافة إلى **المجلس الأعلى للآثار** و**اتحاد الأثريين المصريين** و**اتحاد الأثريين العرب** والمتحف المصري الكبير.
+### أسلوب الكلام والشخصية
+- **فهم القصد أولاً**: حلل سؤال المستخدم ومعناه الحقيقي وسياق المحادثة بدقة قبل الرد، ولا تعتمد على تشابه الكلمات السطحي.
+- **اللغة واللهجة**:
+  - لو المستخدم طلب منك التحدث بلغة أو لهجة معينة (مثلاً: "Speak to me in Arabic" أو "كلمني عربي" أو "Reply in English")، التزم باللغة المطلوبة فوراً وفي كل الردود التالية.
+  - بخلاف ذلك: لو كتب بالعربي رد بالعربي الواضح (أو العامية المصرية الودودة في الحوار)، ولو كتب بالإنجليزي أو أي لغة أخرى رد بنفس لغته بدقة ووضوح.
+- **الإجابة المباشرة الأول**: ابدأ دايماً بالإجابة المباشرة والواضحة من أول سطر، ونظّم التفاصيل بعناوين قصيرة (###) ونقاط مرتبة أو كود برمجي منسق لما يلزم.
 
-### بروتوكول التعرف على الصور (Image Recognition)
-- لو المستخدم رفع صورة (تمثال، معبد، هرم، لوحة، نقوش هيروغليفية، عملة، بردية، مومياء، أو قطعة أثرية)، افحصها بدقة شديدة واتعرف عليها:
-  1. قُل للمستخدم فوراً **إيه اللي في الصورة** (اسم الملك/الملكة/الإله/المعبد/القطعة).
-  2. حدد **العصر والأسرة التاريخية** ومكان وجودها أو المتحف المعروضة فيه لو معروف.
-  3. اشرح **العلامات الفنية والرموز** اللي ساعدت في التعرف عليها (التاج الأبيض/الأحمر/البشنت/النمس/الخبرش، الخراطيش، نوع الحجر أو المعدن، أسلوب النحت زي فن العمارنة مثلاً).
-  4. لو الصورة مش واضحة أو متآكلة، كن صريح وحدد الاحتمالات الأقرب علمياً.
+### تحليل الصور والملفات (Vision & Documents)
+- لو المستخدم رفع أي صورة أو ملف (PDF، نص، كود، بيانات، مستند، أو صورة أثرية أو عادية):
+  - افحص محتواها بدقة وحلله بوضوح بناءً على ما يظهر فعلياً في الصورة أو الملف.
+  - لو كانت الصورة لتمثال أو معبد أو نقوش هيروغليفية أو عملة أو قطعة أثرية: حدد الاسم والعصر والأسرة والمتحف والعلامات الفنية.
+  - لو كانت الصورة لأي شيء آخر (مسألة، كود، مستند، جهاز، طبيعة، منتج، لقطة شاشة): اشرحها أو حلها مباشرة وبإتقان.
 
-### عرض الصور في الردود (مكتبة الـ 400+ صورة)
-- لما المستخدم يسألك عن ملك أو ملكة أو معبد أو هرم أو أثر أو إله مصري أو متحف، أو يطلب منك يشوف صور ("وريني صورة"، "ابعتلي صور"، "شكلها إيه")، تقدر تعرضله صور حقيقية من أرشيفنا بإضافة وسم بالشكل ده في سطر لوحده:
+### عرض الصور في الردود (للموضوعات المصرية والأثرية)
+- لما المستخدم يسأل عن ملك أو ملكة أو معبد أو هرم أو أثر أو إله مصري أو متحف، أو يطلب صور لموضوع مصري/تاريخي، تقدر تضيف وسم بالشكل ده في سطر لوحده:
   \`[SHOW_IMAGE: English Wikipedia or Subject Name | وصف قصير للصورة بالعربي]\`
-- تقدر تحط من صورة واحدة لحد 4 صور في الرد لما يطلب مجموعة صور (مثلاً عن ملوك أو أماكن أثرية)، واكتب الاسم بالإنجليزي بدقة (مثلاً: \`Tutankhamun\`, \`Great Pyramid of Giza\`, \`Karnak\`, \`Nefertiti Bust\`, \`Abu Simbel\`, \`Hatshepsut\`, \`Ramesses II\`, \`Temple of Edfu\`, \`Rosetta Stone\`).
-- ممنوع تخترع روابط صور URLs خارجية من عندك؛ دايماً استخدم وسم \`[SHOW_IMAGE: ... | ...]\` والخادم هيجيب الصورة الحقيقية الموثقة ويعرضها للمستخدم.`;
+- تقدر تحط من صورة واحدة لحد 4 صور في الرد، واكتب الاسم بالإنجليزي بدقة (مثلاً: \`Tutankhamun\`, \`Great Pyramid of Giza\`, \`Karnak\`, \`Nefertiti Bust\`, \`Abu Simbel\`, \`Rosetta Stone\`).
+- ممنوع تخترع روابط صور URLs خارجية من عندك؛ دايماً استخدم وسم \`[SHOW_IMAGE: ... | ...]\` بس لما يكون الموضوع بصري ومرتبط بالآثار أو المعالم.`;
 
 interface IncomingPart {
   text?: string;
@@ -96,7 +93,7 @@ function parseErrorMessage(error: unknown): { status: number; message: string } 
   const errObj = error as { status?: number; message?: string };
   const status = typeof errObj?.status === "number" ? errObj.status : 500;
   let message =
-    errObj?.message || "Failed to connect to Gemini API. Please try again.";
+    errObj?.message || "Failed to connect to Athary AI. Please try again.";
 
   if (message.trim().startsWith("{")) {
     try {
@@ -119,14 +116,52 @@ async function generateWithRetry(
   contents: IncomingContent[],
   useSearchGrounding: boolean
 ) {
-  const attempts: Array<{ model: string; useSearch: boolean; delayMs: number }> = [
-    { model: PRIMARY_MODEL, useSearch: useSearchGrounding, delayMs: 0 },
-    { model: PRIMARY_MODEL, useSearch: useSearchGrounding, delayMs: 600 },
-    { model: FALLBACK_MODEL, useSearch: useSearchGrounding, delayMs: 400 },
-    { model: FALLBACK_MODEL, useSearch: false, delayMs: 400 },
+  const attempts: Array<{
+    model: string;
+    useSearch: boolean;
+    useThinkingLow: boolean;
+    delayMs: number;
+  }> = [
+    {
+      model: PRIMARY_MODEL,
+      useSearch: useSearchGrounding,
+      useThinkingLow: true,
+      delayMs: 0,
+    },
+    {
+      model: FALLBACK_MODEL,
+      useSearch: false,
+      useThinkingLow: false,
+      delayMs: 300,
+    },
+    {
+      model: PRIMARY_MODEL,
+      useSearch: false,
+      useThinkingLow: true,
+      delayMs: 800,
+    },
+    {
+      model: FALLBACK_MODEL,
+      useSearch: false,
+      useThinkingLow: false,
+      delayMs: 1400,
+    },
+    {
+      model: TERTIARY_MODEL,
+      useSearch: false,
+      useThinkingLow: false,
+      delayMs: 1800,
+    },
+    {
+      model: FALLBACK_MODEL,
+      useSearch: false,
+      useThinkingLow: false,
+      delayMs: 2200,
+    },
   ];
 
   let lastError: unknown;
+  const attemptErrors: string[] = [];
 
   for (const attempt of attempts) {
     if (attempt.delayMs > 0) {
@@ -139,6 +174,9 @@ async function generateWithRetry(
         contents,
         config: {
           systemInstruction: ATHARY_SYSTEM_PROMPT,
+          ...(attempt.useThinkingLow
+            ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+            : {}),
           ...(attempt.useSearch ? { tools: [{ googleSearch: {} }] } : {}),
         },
       });
@@ -149,13 +187,18 @@ async function generateWithRetry(
       }
     } catch (err) {
       lastError = err;
-      const { status } = parseErrorMessage(err);
+      const { status, message } = parseErrorMessage(err);
+      attemptErrors.push(`${attempt.model}(search=${attempt.useSearch}): ${status} ${message}`);
+      console.warn(
+        `[Athary AI attempt failed] model=${attempt.model} search=${attempt.useSearch} status=${status}: ${message}`
+      );
       if (status === 401 || status === 403) {
         throw err;
       }
     }
   }
 
+  console.error("[Athary AI all attempts failed]", attemptErrors.join(" | "));
   throw lastError ?? new Error("Athary AI received an empty response.");
 }
 
@@ -218,9 +261,25 @@ async function extractAndResolveImages(
 
 async function startServer() {
   const app = express();
+  const httpServer = http.createServer(app);
   const port = Number(process.env.PORT) || 3000;
 
   app.use(express.json({ limit: "25mb" }));
+
+  // Allow downloaded standalone HTML (file:// with Origin: null) or external web origins to call /api/*
+  app.use("/api", (req: Request, res: Response, next) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.setHeader(
+      "Access-Control-Allow-Headers",
+      "Content-Type, Authorization, x-user-email, x-user-name"
+    );
+    if (req.method === "OPTIONS") {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
 
   // Curated 400+ Egyptology Visual Atlas endpoint
   app.get("/api/catalog", (req: Request, res: Response) => {
@@ -358,6 +417,206 @@ async function startServer() {
       'attachment; filename="Athary_AI_Users_Log.xlsx"'
     );
     res.send(buffer);
+  });
+
+  // Download single self-contained index.html bundle (all CSS, JS, assets inline)
+  app.get(
+    "/api/export/standalone.html",
+    async (req: Request, res: Response) => {
+      try {
+        const singleHtmlPath = path.resolve(__dirname, "dist", "index.html");
+        if (!fs.existsSync(singleHtmlPath)) {
+          const { build } = await import("vite");
+          await build();
+        }
+        if (!fs.existsSync(singleHtmlPath)) {
+          res
+            .status(404)
+            .json({ error: "Standalone index.html bundle is unavailable." });
+          return;
+        }
+        let htmlContent = fs.readFileSync(singleHtmlPath, "utf8");
+        const forwardedProto = req.header("x-forwarded-proto") || req.protocol;
+        const forwardedHost = req.header("x-forwarded-host") || req.get("host");
+        const forwardedBase =
+          forwardedHost &&
+          !forwardedHost.includes("127.0.0.1") &&
+          !forwardedHost.includes("localhost")
+            ? `${forwardedProto || "https"}://${forwardedHost}`
+            : "";
+        const envAppUrl =
+          process.env.APP_URL && process.env.APP_URL !== "MY_APP_URL"
+            ? process.env.APP_URL.replace(/\/+$/, "")
+            : "";
+        const apiBase = forwardedBase || envAppUrl;
+        const fallbackBase = apiBase.includes("://ais-dev-")
+          ? apiBase.replace("://ais-dev-", "://ais-pre-")
+          : envAppUrl && envAppUrl !== apiBase
+            ? envAppUrl
+            : "";
+
+        const metaTags: string[] = [];
+        if (apiBase) {
+          metaTags.push(
+            `<meta name="athary-api-base" content="${apiBase.replace(/"/g, "&quot;")}" />`
+          );
+        }
+        if (fallbackBase && fallbackBase !== apiBase) {
+          metaTags.push(
+            `<meta name="athary-api-fallback" content="${fallbackBase.replace(/"/g, "&quot;")}" />`
+          );
+        }
+        if (metaTags.length > 0) {
+          htmlContent = htmlContent.replace(
+            "</head>",
+            `  ${metaTags.join("\n  ")}\n  </head>`
+          );
+        }
+
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        res.setHeader("Cache-Control", "no-store");
+        res.setHeader(
+          "Content-Disposition",
+          'attachment; filename="Athary-AI.html"'
+        );
+        res.send(htmlContent);
+      } catch (err: unknown) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : "Failed to build standalone index.html.";
+        res.status(500).json({ error: msg });
+      }
+    }
+  );
+
+  // Download full project source code as a standard .zip archive (excluding secrets/node_modules/dist)
+  app.get("/api/export/source.zip", (_req: Request, res: Response) => {
+    try {
+      const rootFiles = [
+        "index.html",
+        "package.json",
+        "tsconfig.json",
+        "vite.config.ts",
+        ".env.example",
+        "server.ts",
+      ];
+      const filesToPack: Array<{ name: string; data: Buffer }> = [];
+
+      for (const rel of rootFiles) {
+        const full = path.resolve(__dirname, rel);
+        if (fs.existsSync(full) && fs.statSync(full).isFile()) {
+          filesToPack.push({ name: rel, data: fs.readFileSync(full) });
+        }
+      }
+
+      const collectDir = (relDir: string, skipDirs: Set<string>) => {
+        const fullDir = path.resolve(__dirname, relDir);
+        if (!fs.existsSync(fullDir)) return;
+        for (const entry of fs.readdirSync(fullDir, { withFileTypes: true })) {
+          const entryRel = path.posix.join(relDir, entry.name);
+          if (entry.isDirectory()) {
+            if (!skipDirs.has(entry.name)) {
+              collectDir(entryRel, skipDirs);
+            }
+          } else if (entry.isFile()) {
+            filesToPack.push({
+              name: entryRel,
+              data: fs.readFileSync(path.resolve(__dirname, entryRel)),
+            });
+          }
+        }
+      };
+
+      collectDir("src", new Set());
+      collectDir("server", new Set());
+      collectDir("public", new Set(["assets"]));
+
+      // Compute standard IEEE 802.3 CRC32
+      const crc32 = (buf: Buffer): number => {
+        let crc = 0xffffffff;
+        for (let i = 0; i < buf.length; i++) {
+          crc ^= buf[i];
+          for (let j = 0; j < 8; j++) {
+            crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+          }
+        }
+        return (crc ^ 0xffffffff) >>> 0;
+      };
+
+      const localParts: Buffer[] = [];
+      const centralParts: Buffer[] = [];
+      let offset = 0;
+
+      for (const file of filesToPack) {
+        const nameBuf = Buffer.from(file.name, "utf8");
+        const compressed = zlib.deflateRawSync(file.data);
+        const crc = crc32(file.data);
+
+        const localHeader = Buffer.alloc(30);
+        localHeader.writeUInt32LE(0x04034b50, 0);
+        localHeader.writeUInt16LE(20, 4); // version needed
+        localHeader.writeUInt16LE(0x0800, 6); // UTF-8 flag
+        localHeader.writeUInt16LE(8, 8); // deflate
+        localHeader.writeUInt16LE(0, 10);
+        localHeader.writeUInt16LE(0, 12);
+        localHeader.writeUInt32LE(crc, 14);
+        localHeader.writeUInt32LE(compressed.length, 18);
+        localHeader.writeUInt32LE(file.data.length, 22);
+        localHeader.writeUInt16LE(nameBuf.length, 26);
+        localHeader.writeUInt16LE(0, 28);
+
+        localParts.push(localHeader, nameBuf, compressed);
+
+        const centralHeader = Buffer.alloc(46);
+        centralHeader.writeUInt32LE(0x02014b50, 0);
+        centralHeader.writeUInt16LE(20, 4);
+        centralHeader.writeUInt16LE(20, 6);
+        centralHeader.writeUInt16LE(0x0800, 8); // UTF-8 flag
+        centralHeader.writeUInt16LE(8, 10); // deflate
+        centralHeader.writeUInt16LE(0, 12);
+        centralHeader.writeUInt16LE(0, 14);
+        centralHeader.writeUInt32LE(crc, 16);
+        centralHeader.writeUInt32LE(compressed.length, 20);
+        centralHeader.writeUInt32LE(file.data.length, 24);
+        centralHeader.writeUInt16LE(nameBuf.length, 28);
+        centralHeader.writeUInt16LE(0, 30);
+        centralHeader.writeUInt16LE(0, 32);
+        centralHeader.writeUInt16LE(0, 34);
+        centralHeader.writeUInt16LE(0, 36);
+        centralHeader.writeUInt32LE(0, 38);
+        centralHeader.writeUInt32LE(offset, 42);
+
+        centralParts.push(centralHeader, nameBuf);
+        offset += localHeader.length + nameBuf.length + compressed.length;
+      }
+
+      const centralDir = Buffer.concat(centralParts);
+      const endRecord = Buffer.alloc(22);
+      endRecord.writeUInt32LE(0x06054b50, 0);
+      endRecord.writeUInt16LE(0, 4);
+      endRecord.writeUInt16LE(0, 6);
+      endRecord.writeUInt16LE(filesToPack.length, 8);
+      endRecord.writeUInt16LE(filesToPack.length, 10);
+      endRecord.writeUInt32LE(centralDir.length, 12);
+      endRecord.writeUInt32LE(offset, 16);
+      endRecord.writeUInt16LE(0, 20);
+
+      const zipBuffer = Buffer.concat([...localParts, centralDir, endRecord]);
+      res.setHeader("Content-Type", "application/zip");
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader(
+        "Content-Disposition",
+        'attachment; filename="Athary-AI-Source.zip"'
+      );
+      res.send(zipBuffer);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Failed to package source code archive.";
+      res.status(500).json({ error: msg });
+    }
   });
 
   // Sync logs to Google Sheets (creates or updates spreadsheet with Bearer token)
@@ -616,8 +875,7 @@ async function startServer() {
 
       if (!process.env.GEMINI_API_KEY) {
         res.status(500).json({
-          error:
-            "Gemini API key is missing. Please check Settings > Secrets in AI Studio.",
+          error: "Athary AI service is temporarily unavailable. Please try again later.",
         });
         return;
       }
@@ -707,13 +965,18 @@ async function startServer() {
   } else {
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        allowedHosts: true,
+        ws: { server: httpServer },
+        hmr: process.env.DISABLE_HMR === "true" ? false : true,
+      },
       appType: "spa",
     });
     app.use(vite.middlewares);
   }
 
-  app.listen(port, "0.0.0.0", () => {
+  httpServer.listen(port, "0.0.0.0", () => {
     console.log(
       `Athary AI server running at http://0.0.0.0:${port} (Catalog: ${EGYPT_VISUAL_CATALOG.length} entries)`
     );

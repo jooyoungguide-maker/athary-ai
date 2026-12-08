@@ -1,6 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { BookOpen, Image as ImageIcon, Search, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
+import {
+  getApiBase,
+  isStandaloneFileMode,
+  queryOfflineCatalog,
+} from "../utils/standaloneOffline";
 
 interface CatalogItem {
   id: string;
@@ -52,6 +57,21 @@ export const AtlasModal: React.FC<AtlasModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     let cancelled = false;
+
+    const apiBase = getApiBase();
+    if (isStandaloneFileMode() && !apiBase) {
+      const offline = queryOfflineCatalog({
+        q: query,
+        category,
+        limit: 60,
+      });
+      setTotal(offline.total);
+      setFilteredTotal(offline.filteredTotal);
+      setItems(offline.items);
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     const params = new URLSearchParams({
       q: query,
@@ -59,8 +79,11 @@ export const AtlasModal: React.FC<AtlasModalProps> = ({
       limit: "60",
     });
 
-    fetch(`/api/catalog?${params.toString()}`)
-      .then((res) => res.json())
+    fetch(`${apiBase}/api/catalog?${params.toString()}`)
+      .then((res) => {
+        if (!res.ok) throw new Error("Catalog API unavailable");
+        return res.json();
+      })
       .then(
         (data: {
           total?: number;
@@ -74,7 +97,15 @@ export const AtlasModal: React.FC<AtlasModalProps> = ({
         }
       )
       .catch(() => {
-        if (!cancelled) setItems([]);
+        if (cancelled) return;
+        const offline = queryOfflineCatalog({
+          q: query,
+          category,
+          limit: 60,
+        });
+        setTotal(offline.total);
+        setFilteredTotal(offline.filteredTotal);
+        setItems(offline.items);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);

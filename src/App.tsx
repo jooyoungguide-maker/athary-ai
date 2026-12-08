@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityExportModal } from "./components/ActivityExportModal";
 import { AtlasModal } from "./components/AtlasModal";
 import { AuthScreen } from "./components/AuthScreen";
 import { AtharyEmblem, UserAvatar } from "./components/BrandAssets";
 import { ChatArea } from "./components/ChatArea";
 import { ChatInputBar } from "./components/ChatInputBar";
+import { OfflineIndicator } from "./components/OfflineIndicator";
 import { SideDrawer } from "./components/SideDrawer";
 import {
   AiImagePayload,
@@ -17,6 +17,14 @@ import {
   extractImagesFromMarkdown,
   registerAppendAiImageListener,
 } from "./utils/chatImages";
+import {
+  appendLocalActivityLog,
+  generateStandaloneReply,
+  getApiBase,
+  getApiFallbacks,
+  isStandaloneFileMode,
+  safeId,
+} from "./utils/standaloneOffline";
 import {
   loadActiveChatId,
   loadCurrentUser,
@@ -64,7 +72,7 @@ function buildGeminiTurnParts(msg: ChatMessage) {
     parts.push({ text: msg.text });
   } else if (parts.length > 0 && msg.role === "user") {
     parts.push({
-      text: "Please analyze the attached image or document from an Egyptological perspective.",
+      text: "Please analyze the attached image or document thoroughly and helpfully.",
     });
   }
 
@@ -83,7 +91,6 @@ export default function App() {
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [atlasOpen, setAtlasOpen] = useState(false);
-  const [activityExportOpen, setActivityExportOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
   // Log initial site visit centrally once per browser tab session
@@ -94,15 +101,20 @@ export default function App() {
     } catch {
       // Ignore storage access errors
     }
-    void fetch("/api/activity/log", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        eventType: "visit",
-        name: user?.name || "زائر",
-        email: user?.email || "-",
-      }),
-    }).catch(() => {});
+    const visitPayload = {
+      eventType: "visit" as const,
+      name: user?.name || "زائر",
+      email: user?.email || "-",
+    };
+    appendLocalActivityLog(visitPayload);
+    const apiBase = getApiBase();
+    if (!isStandaloneFileMode() || apiBase) {
+      void fetch(`${apiBase}/api/activity/log`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(visitPayload),
+      }).catch(() => {});
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -151,7 +163,7 @@ export default function App() {
       if (!user) return;
       const now = Date.now();
       const imageMessage: ChatMessage = {
-        id: crypto.randomUUID(),
+        id: safeId(),
         role: "model",
         text: "",
         images: [payload],
@@ -170,7 +182,7 @@ export default function App() {
               : chat
           );
         }
-        const newId = crypto.randomUUID();
+        const newId = safeId();
         setActiveChatId(newId);
         const newSession: ChatSession = {
           id: newId,
@@ -196,15 +208,20 @@ export default function App() {
   ) => {
     saveCurrentUser(authenticatedUser);
     setUser(authenticatedUser);
-    void fetch("/api/activity/log", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        eventType: authMode,
-        name: authenticatedUser.name,
-        email: authenticatedUser.email,
-      }),
-    }).catch(() => {});
+    const authPayload = {
+      eventType: authMode,
+      name: authenticatedUser.name,
+      email: authenticatedUser.email,
+    };
+    appendLocalActivityLog(authPayload);
+    const apiBase = getApiBase();
+    if (!isStandaloneFileMode() || apiBase) {
+      void fetch(`${apiBase}/api/activity/log`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(authPayload),
+      }).catch(() => {});
+    }
   };
 
   const handleSignOut = () => {
@@ -240,7 +257,7 @@ export default function App() {
 
     const now = Date.now();
     const userMessage: ChatMessage = {
-      id: crypto.randomUUID(),
+      id: safeId(),
       role: "user",
       text,
       attachments: attachments.length > 0 ? attachments : undefined,
@@ -271,7 +288,7 @@ export default function App() {
           .sort((a, b) => b.updatedAt - a.updatedAt)
       );
     } else {
-      targetChatId = crypto.randomUUID();
+      targetChatId = safeId();
       updatedHistory = [userMessage];
       const newChat: ChatSession = {
         id: targetChatId,
@@ -287,6 +304,30 @@ export default function App() {
     setIsLoading(true);
 
     try {
+      const apiBase = getApiBase();
+      if (isStandaloneFileMode() && !apiBase) {
+        const offline = await generateStandaloneReply(text, attachments);
+        const aiMessage: ChatMessage = {
+          id: safeId(),
+          role: "model",
+          text: offline.text,
+          images: offline.images.length > 0 ? offline.images : undefined,
+          timestamp: Date.now(),
+        };
+        setChats((prev) =>
+          prev.map((chat) =>
+            chat.id === targetChatId
+              ? {
+                  ...chat,
+                  updatedAt: Date.now(),
+                  messages: [...chat.messages, aiMessage],
+                }
+              : chat
+          )
+        );
+        return;
+      }
+
       const contents = updatedHistory
         .filter((m) => !m.isError)
         .map((m) => ({
@@ -295,15 +336,77 @@ export default function App() {
         }))
         .filter((turn) => turn.parts.length > 0);
 
-      const response = await fetch("/api/chat", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-user-email": encodeURIComponent(user.email),
-          "x-user-name": encodeURIComponent(user.name),
-        },
-        body: JSON.stringify({ contents }),
-      });
+      const candidateBases = isStandaloneFileMode()
+        ? getApiFallbacks()
+        : [apiBase];
+
+      let response: Response | null = null;
+      let resolvedApiBase = apiBase;
+      let lastNetworkErr: unknown = null;
+
+      const sendToServer = (base: string) =>
+        fetch(`${base}/api/chat`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-user-email": encodeURIComponent(user.email),
+            "x-user-name": encodeURIComponent(user.name),
+          },
+          body: JSON.stringify({ contents }),
+        });
+
+      for (const base of candidateBases) {
+        try {
+          const attemptRes = await sendToServer(base);
+          const contentType = attemptRes.headers.get("content-type") || "";
+          if (base && !contentType.includes("application/json")) {
+            throw new Error("Non-JSON cross-origin response");
+          }
+          response = attemptRes;
+          resolvedApiBase = base;
+          break;
+        } catch (err) {
+          lastNetworkErr = err;
+        }
+      }
+
+      if (!response) {
+        if (isStandaloneFileMode()) {
+          const offline = await generateStandaloneReply(text, attachments);
+          const aiMessage: ChatMessage = {
+            id: safeId(),
+            role: "model",
+            text: offline.text,
+            images: offline.images.length > 0 ? offline.images : undefined,
+            timestamp: Date.now(),
+          };
+          setChats((prev) =>
+            prev.map((chat) =>
+              chat.id === targetChatId
+                ? {
+                    ...chat,
+                    updatedAt: Date.now(),
+                    messages: [...chat.messages, aiMessage],
+                  }
+                : chat
+            )
+          );
+          return;
+        }
+
+        // Retry once on transient web network glitch
+        await new Promise((r) => setTimeout(r, 500));
+        try {
+          response = await sendToServer(apiBase);
+          resolvedApiBase = apiBase;
+        } catch {
+          throw lastNetworkErr instanceof Error
+            ? new Error(
+                "Could not reach the Athary AI server. Please check your connection and try again."
+              )
+            : new Error("Network error while contacting Athary AI.");
+        }
+      }
 
       const data = (await response.json()) as {
         text?: string;
@@ -320,11 +423,19 @@ export default function App() {
       const { cleanedText, images: markdownImages } = extractImagesFromMarkdown(
         data.text
       );
-      const serverImages = Array.isArray(data.images) ? data.images : [];
+      const serverImages = Array.isArray(data.images)
+        ? data.images.map((img) => ({
+            ...img,
+            imageUrl:
+              resolvedApiBase && img.imageUrl.startsWith("/")
+                ? `${resolvedApiBase}${img.imageUrl}`
+                : img.imageUrl,
+          }))
+        : [];
       const mergedImages = [...serverImages, ...markdownImages];
 
       const aiMessage: ChatMessage = {
-        id: crypto.randomUUID(),
+        id: safeId(),
         role: "model",
         text: cleanedText,
         images: mergedImages.length > 0 ? mergedImages : undefined,
@@ -348,7 +459,7 @@ export default function App() {
           ? err.message
           : "Something went wrong while contacting Athary AI.";
       const errorBubble: ChatMessage = {
-        id: crypto.randomUUID(),
+        id: safeId(),
         role: "model",
         text: message,
         timestamp: Date.now(),
@@ -377,6 +488,8 @@ export default function App() {
 
   return (
     <div className="athary-bg h-screen w-full flex flex-col overflow-hidden relative">
+      <OfflineIndicator />
+
       {/* Top Bar: Left Athary Badge | Right User Avatar Drawer Trigger */}
       <header className="w-full px-5 sm:px-7 py-4 flex items-center justify-between shrink-0 z-20">
         <button
@@ -389,15 +502,17 @@ export default function App() {
           <AtharyEmblem variant="badge" size={44} />
         </button>
 
-        <button
-          type="button"
-          onClick={() => setDrawerOpen(true)}
-          title={`${user.name} · ${user.email}`}
-          aria-label={`Open profile and chat history for ${user.name}`}
-          className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 hover:scale-105 active:scale-95 transition-transform cursor-pointer"
-        >
-          <UserAvatar name={user.name} avatarUrl={user.avatarUrl} size={44} />
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            title={`${user.name} · ${user.email}`}
+            aria-label={`Open profile and chat history for ${user.name}`}
+            className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 hover:scale-105 active:scale-95 transition-transform cursor-pointer"
+          >
+            <UserAvatar name={user.name} avatarUrl={user.avatarUrl} size={44} />
+          </button>
+        </div>
       </header>
 
       {/* Main Chat / Welcome Area */}
@@ -415,7 +530,6 @@ export default function App() {
         activeChatId={activeChatId}
         onNewChat={handleNewChat}
         onOpenAtlas={() => setAtlasOpen(true)}
-        onOpenActivityExport={() => setActivityExportOpen(true)}
         onSelectChat={(chatId) => setActiveChatId(chatId)}
         onDeleteChat={handleDeleteChat}
         onUpdateAvatar={handleUpdateAvatar}
@@ -429,12 +543,6 @@ export default function App() {
         onSelectTopic={(promptText) => {
           void handleSendMessage(promptText, []);
         }}
-      />
-
-      {/* Visitor Activity Log, Excel & Google Drive / Sheets Export Modal */}
-      <ActivityExportModal
-        isOpen={activityExportOpen}
-        onClose={() => setActivityExportOpen(false)}
       />
     </div>
   );

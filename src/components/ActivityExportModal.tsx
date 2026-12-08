@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  Download,
   ExternalLink,
   FileSpreadsheet,
   FolderUp,
@@ -18,6 +19,11 @@ import {
   getWorkspaceUser,
   initWorkspaceAuth,
 } from "../utils/googleWorkspace";
+import {
+  buildLocalActivitySnapshot,
+  downloadLocalExcelWorkbook,
+  isStandaloneFileMode,
+} from "../utils/standaloneOffline";
 import { GoogleLogo } from "./BrandAssets";
 
 interface ActivityStats {
@@ -115,6 +121,7 @@ export const ActivityExportModal: React.FC<ActivityExportModalProps> = ({
 
   // Sync / Export states
   const [downloadingExcel, setDownloadingExcel] = useState(false);
+  const [downloadingHtml, setDownloadingHtml] = useState(false);
   const [syncingAction, setSyncingAction] = useState<"sheets" | "drive" | null>(
     null
   );
@@ -128,7 +135,17 @@ export const ActivityExportModal: React.FC<ActivityExportModalProps> = ({
     text: string;
   } | null>(null);
 
+  const standaloneMode = isStandaloneFileMode();
+
   const fetchActivity = useCallback(async () => {
+    if (standaloneMode) {
+      const local = buildLocalActivitySnapshot();
+      setStats(local.stats);
+      setUsersSummary(local.usersSummary);
+      setLogs(local.logs);
+      return;
+    }
+
     setLoading(true);
     try {
       const res = await fetch("/api/activity");
@@ -141,16 +158,15 @@ export const ActivityExportModal: React.FC<ActivityExportModalProps> = ({
       if (data.stats) setStats(data.stats);
       setUsersSummary(Array.isArray(data.usersSummary) ? data.usersSummary : []);
       setLogs(Array.isArray(data.logs) ? data.logs : []);
-    } catch (err: unknown) {
-      setStatusMessage({
-        type: "error",
-        text:
-          err instanceof Error ? err.message : "حدث خطأ أثناء تحميل السجل.",
-      });
+    } catch {
+      const local = buildLocalActivitySnapshot();
+      setStats(local.stats);
+      setUsersSummary(local.usersSummary);
+      setLogs(local.logs);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [standaloneMode]);
 
   useEffect(() => {
     const unsubscribe = initWorkspaceAuth(
@@ -199,6 +215,15 @@ export const ActivityExportModal: React.FC<ActivityExportModalProps> = ({
     setDownloadingExcel(true);
     setStatusMessage(null);
     try {
+      if (standaloneMode) {
+        downloadLocalExcelWorkbook();
+        setStatusMessage({
+          type: "success",
+          text: "تم تنزيل ملف Excel (Athary_AI_Users_Log.xlsx) بنجاح من النسخة المستقلة.",
+        });
+        return;
+      }
+
       const res = await fetch("/api/activity/export.xlsx");
       if (!res.ok) {
         throw new Error("فشل تجهيز ملف الإكسل.");
@@ -216,13 +241,48 @@ export const ActivityExportModal: React.FC<ActivityExportModalProps> = ({
         type: "success",
         text: "تم تنزيل ملف Excel (Athary_AI_Users_Log.xlsx) بنجاح.",
       });
-    } catch (err: unknown) {
+    } catch {
+      downloadLocalExcelWorkbook();
       setStatusMessage({
-        type: "error",
-        text: err instanceof Error ? err.message : "تعذر تنزيل ملف الإكسل.",
+        type: "success",
+        text: "تم تنزيل ملف Excel (Athary_AI_Users_Log.xlsx) بنجاح.",
       });
     } finally {
       setDownloadingExcel(false);
+    }
+  };
+
+  const handleDownloadStandaloneHtml = async () => {
+    setDownloadingHtml(true);
+    setStatusMessage(null);
+    try {
+      const res = await fetch("/api/export/standalone.html");
+      if (!res.ok) {
+        throw new Error("فشل تجهيز ملف index.html المستقل.");
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "index.html";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setStatusMessage({
+        type: "success",
+        text: "تم تنزيل ملف index.html الكامل والمستقل بنجاح. تقدر تفتحه في أي متصفح بدون سيرفر!",
+      });
+    } catch (err: unknown) {
+      setStatusMessage({
+        type: "error",
+        text:
+          err instanceof Error
+            ? err.message
+            : "تعذر تنزيل ملف index.html المستقل.",
+      });
+    } finally {
+      setDownloadingHtml(false);
     }
   };
 
@@ -464,7 +524,7 @@ export const ActivityExportModal: React.FC<ActivityExportModalProps> = ({
 
             {/* Export & Google Drive / Sheets Controls */}
             <div className="px-5 sm:px-6 pb-4 border-b border-white/[0.07] space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
                 {/* Direct Excel Download */}
                 <button
                   type="button"
@@ -480,8 +540,30 @@ export const ActivityExportModal: React.FC<ActivityExportModalProps> = ({
                   </span>
                 </button>
 
-                {/* Google Drive & Sheets Connection */}
-                {!workspaceConnected ? (
+                {/* Single Self-Contained Offline HTML Download (when hosted on server) */}
+                {!standaloneMode && (
+                  <button
+                    type="button"
+                    onClick={() => void handleDownloadStandaloneHtml()}
+                    disabled={downloadingHtml}
+                    className="min-h-[44px] px-4 py-2.5 rounded-2xl bg-[#272730] hover:bg-[#32323d] border border-[#f4d35e]/30 text-[#f4d35e] text-sm font-medium flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60"
+                  >
+                    <Download className="w-4 h-4 shrink-0" />
+                    <span>
+                      {downloadingHtml
+                        ? "جاري تجهيز index.html..."
+                        : "تنزيل الموقع كملف (index.html)"}
+                    </span>
+                  </button>
+                )}
+
+                {/* Google Drive & Sheets Connection (requires http/https origin) */}
+                {standaloneMode ? (
+                  <p className="text-xs text-white/55">
+                    أنت تستخدم نسخة الملف المستقل (index.html) بدون سيرفر —
+                    تصدير Excel والمكتبة يعملان محلياً بالكامل.
+                  </p>
+                ) : !workspaceConnected ? (
                   <button
                     type="button"
                     onClick={() => void handleConnectGoogle()}

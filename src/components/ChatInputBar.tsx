@@ -69,7 +69,9 @@ function readFileAsAttachment(
     const isTextLike =
       !isImageFile &&
       (file.type.startsWith("text/") ||
-        /\.(txt|md|csv|json)$/i.test(file.name));
+        /\.(txt|md|csv|json|js|ts|tsx|jsx|py|html|css|xml|yaml|yml|log)$/i.test(
+          file.name
+        ));
 
     const reader = new FileReader();
     reader.onerror = () => reject(new Error("Failed to read file"));
@@ -179,13 +181,18 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
     const fileList = e.target.files;
     if (!fileList || fileList.length === 0) return;
 
-    const loaded = await Promise.all(
-      Array.from(fileList).map((f) => readFileAsAttachment(f, kind))
-    );
-    setAttachments((prev) => [...prev, ...loaded]);
-    setMenuOpen(false);
-    e.target.value = "";
-    textareaRef.current?.focus();
+    try {
+      const loaded = await Promise.all(
+        Array.from(fileList).map((f) => readFileAsAttachment(f, kind))
+      );
+      setAttachments((prev) => [...prev, ...loaded]);
+    } catch {
+      // Ignore unreadable files
+    } finally {
+      setMenuOpen(false);
+      e.target.value = "";
+      textareaRef.current?.focus();
+    }
   };
 
   const removeAttachment = (id: string) => {
@@ -266,7 +273,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
         <input
           ref={fileInputRef}
           type="file"
-          accept=".txt,.md,.csv,.json,.pdf,image/*"
+          accept=".txt,.md,.csv,.json,.js,.ts,.py,.html,.css,.xml,.pdf,image/*"
           multiple
           onChange={(e) => handleFilesSelected(e, "file")}
           className="hidden"
@@ -338,7 +345,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
                 adjustTextareaHeight();
               }}
               onKeyDown={handleKeyDown}
-              placeholder="Ask Athary AI about Ancient Egypt..."
+              placeholder="Ask Athary AI anything..."
               aria-label="Ask Athary AI"
               className="flex-1 bg-transparent text-white placeholder-white/40 text-[15px] leading-6 py-2.5 px-1 resize-none outline-none max-h-[140px] athary-scroll"
             />
