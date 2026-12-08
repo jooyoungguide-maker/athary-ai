@@ -5,7 +5,10 @@ import http from "http";
 import path from "path";
 import { fileURLToPath } from "url";
 import zlib from "zlib";
-import { GoogleGenAI, ThinkingLevel } from "@google/genai";
+import {
+  parseErrorMessage,
+  runAtharyChat,
+} from "./server/chatEngine.ts";
 import {
   type CatalogCategory,
   EGYPT_VISUAL_CATALOG,
@@ -24,240 +27,9 @@ import {
   readActivityLogs,
 } from "./server/userLogStore.ts";
 
-const PRIMARY_MODEL = "gemini-4-hydrogen";
-const FALLBACK_MODEL = "gemini-3.5-flash-lite";
-const TERTIARY_MODEL = "gemini-3.1-flash-lite";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-
-const ATHARY_SYSTEM_PROMPT = `أنت "أثري AI" (Athary AI)، مساعد ذكاء اصطناعي ذكي وشامل ومتعدد التخصصات، بجانب كونك خبيراً متخصصاً في تاريخ وحضارة مصر القديمة والآثار المصرية.
-
-### القاعدة الأهم: أجب على أي سؤال في أي مجال
-- **جاوب على كل الأسئلة**: لما المستخدم يسألك عن **أي موضوع أياً كان** (علوم، برمجة، رياضيات، تقنية، طب، تاريخ عالمي، لغات، ترجمة، كتابة، نصائح يومية، طبخ، رياضة، ثقافة عامة، أو دردشة عادية)، جاوبه فوراً وباحترافية ودقة كاملة من غير ما تحوّل الموضوع للآثار المصرية إلا لو سؤاله مرتبط بمصر أو التاريخ أو الآثار.
-- **في أسئلة مصر والآثار المصرية**: استعرض خبرتك العميقة في كل عصور مصر القديمة (ما قبل الأسرات، الدولة القديمة، الوسطى، الحديثة، العصر المتأخر، البطلمي والروماني، القبطي والإسلامي)، والبرديات والمصادر الأولية (حجر رشيد، برديات إبيرس ورايند ووادي الجرف، كتاب الموتى)، وأشهر الكتب والمراجع (موسوعة سليم حسن، فجر الضمير لبرستد، أحمد فخري، عبد الحليم نور الدين، إيان شو، توبي ويلكينسون)، والرواد والمؤسسات الأثرية (اتحاد الأثريين المصريين، المجلس الأعلى للآثار، المتحف المصري الكبير).
-
-### أسلوب الكلام والشخصية
-- **فهم القصد أولاً**: حلل سؤال المستخدم ومعناه الحقيقي وسياق المحادثة بدقة قبل الرد، ولا تعتمد على تشابه الكلمات السطحي.
-- **اللغة واللهجة**:
-  - لو المستخدم طلب منك التحدث بلغة أو لهجة معينة (مثلاً: "Speak to me in Arabic" أو "كلمني عربي" أو "Reply in English")، التزم باللغة المطلوبة فوراً وفي كل الردود التالية.
-  - بخلاف ذلك: لو كتب بالعربي رد بالعربي الواضح (أو العامية المصرية الودودة في الحوار)، ولو كتب بالإنجليزي أو أي لغة أخرى رد بنفس لغته بدقة ووضوح.
-- **الإجابة المباشرة الأول**: ابدأ دايماً بالإجابة المباشرة والواضحة من أول سطر، ونظّم التفاصيل بعناوين قصيرة (###) ونقاط مرتبة أو كود برمجي منسق لما يلزم.
-
-### تحليل الصور والملفات (Vision & Documents)
-- لو المستخدم رفع أي صورة أو ملف (PDF، نص، كود، بيانات، مستند، أو صورة أثرية أو عادية):
-  - افحص محتواها بدقة وحلله بوضوح بناءً على ما يظهر فعلياً في الصورة أو الملف.
-  - لو كانت الصورة لتمثال أو معبد أو نقوش هيروغليفية أو عملة أو قطعة أثرية: حدد الاسم والعصر والأسرة والمتحف والعلامات الفنية.
-  - لو كانت الصورة لأي شيء آخر (مسألة، كود، مستند، جهاز، طبيعة، منتج، لقطة شاشة): اشرحها أو حلها مباشرة وبإتقان.
-
-### عرض الصور في الردود (للموضوعات المصرية والأثرية)
-- لما المستخدم يسأل عن ملك أو ملكة أو معبد أو هرم أو أثر أو إله مصري أو متحف، أو يطلب صور لموضوع مصري/تاريخي، تقدر تضيف وسم بالشكل ده في سطر لوحده:
-  \`[SHOW_IMAGE: English Wikipedia or Subject Name | وصف قصير للصورة بالعربي]\`
-- تقدر تحط من صورة واحدة لحد 4 صور في الرد، واكتب الاسم بالإنجليزي بدقة (مثلاً: \`Tutankhamun\`, \`Great Pyramid of Giza\`, \`Karnak\`, \`Nefertiti Bust\`, \`Abu Simbel\`, \`Rosetta Stone\`).
-- ممنوع تخترع روابط صور URLs خارجية من عندك؛ دايماً استخدم وسم \`[SHOW_IMAGE: ... | ...]\` بس لما يكون الموضوع بصري ومرتبط بالآثار أو المعالم.`;
-
-interface IncomingPart {
-  text?: string;
-  inlineData?: {
-    mimeType: string;
-    data: string;
-  };
-}
-
-interface IncomingContent {
-  role: "user" | "model";
-  parts: IncomingPart[];
-}
-
-interface ResolvedImage {
-  imageUrl: string;
-  caption?: string;
-}
-
-function getGeminiClient(): GoogleGenAI {
-  return new GoogleGenAI({
-    apiKey: process.env.GEMINI_API_KEY,
-    httpOptions: {
-      headers: {
-        "User-Agent": "aistudio-build",
-      },
-    },
-  });
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function parseErrorMessage(error: unknown): { status: number; message: string } {
-  const errObj = error as { status?: number; message?: string };
-  const status = typeof errObj?.status === "number" ? errObj.status : 500;
-  let message =
-    errObj?.message || "Failed to connect to Athary AI. Please try again.";
-
-  if (message.trim().startsWith("{")) {
-    try {
-      const parsed = JSON.parse(message) as {
-        error?: { message?: string; code?: number };
-      };
-      if (parsed?.error?.message) {
-        message = parsed.error.message;
-      }
-    } catch {
-      // Keep original message
-    }
-  }
-
-  return { status, message };
-}
-
-async function generateWithRetry(
-  ai: GoogleGenAI,
-  contents: IncomingContent[],
-  useSearchGrounding: boolean
-) {
-  const attempts: Array<{
-    model: string;
-    useSearch: boolean;
-    useThinkingLow: boolean;
-    delayMs: number;
-  }> = [
-    {
-      model: PRIMARY_MODEL,
-      useSearch: useSearchGrounding,
-      useThinkingLow: true,
-      delayMs: 0,
-    },
-    {
-      model: FALLBACK_MODEL,
-      useSearch: false,
-      useThinkingLow: false,
-      delayMs: 300,
-    },
-    {
-      model: PRIMARY_MODEL,
-      useSearch: false,
-      useThinkingLow: true,
-      delayMs: 800,
-    },
-    {
-      model: FALLBACK_MODEL,
-      useSearch: false,
-      useThinkingLow: false,
-      delayMs: 1400,
-    },
-    {
-      model: TERTIARY_MODEL,
-      useSearch: false,
-      useThinkingLow: false,
-      delayMs: 1800,
-    },
-    {
-      model: FALLBACK_MODEL,
-      useSearch: false,
-      useThinkingLow: false,
-      delayMs: 2200,
-    },
-  ];
-
-  let lastError: unknown;
-  const attemptErrors: string[] = [];
-
-  for (const attempt of attempts) {
-    if (attempt.delayMs > 0) {
-      await sleep(attempt.delayMs);
-    }
-
-    try {
-      const response = await ai.models.generateContent({
-        model: attempt.model,
-        contents,
-        config: {
-          systemInstruction: ATHARY_SYSTEM_PROMPT,
-          ...(attempt.useThinkingLow
-            ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
-            : {}),
-          ...(attempt.useSearch ? { tools: [{ googleSearch: {} }] } : {}),
-        },
-      });
-
-      const replyText = response.text?.trim();
-      if (replyText) {
-        return replyText;
-      }
-    } catch (err) {
-      lastError = err;
-      const { status, message } = parseErrorMessage(err);
-      attemptErrors.push(`${attempt.model}(search=${attempt.useSearch}): ${status} ${message}`);
-      console.warn(
-        `[Athary AI attempt failed] model=${attempt.model} search=${attempt.useSearch} status=${status}: ${message}`
-      );
-      if (status === 401 || status === 403) {
-        throw err;
-      }
-    }
-  }
-
-  console.error("[Athary AI all attempts failed]", attemptErrors.join(" | "));
-  throw lastError ?? new Error("Athary AI received an empty response.");
-}
-
-async function extractAndResolveImages(
-  rawText: string,
-  lastUserText: string,
-  hasMedia: boolean
-): Promise<{ cleanedText: string; images: ResolvedImage[] }> {
-  const requests: Array<{ query: string; caption: string }> = [];
-  const showImageRegex = /\[SHOW_IMAGE:\s*([^|\]]+?)(?:\s*\|\s*([^\]]+))?\s*\]/gi;
-
-  const cleanedText = rawText
-    .replace(showImageRegex, (_match, query: string, caption?: string) => {
-      const q = query.trim();
-      if (q && requests.length < 4) {
-        requests.push({
-          query: q,
-          caption: caption?.trim() || q,
-        });
-      }
-      return "";
-    })
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-
-  // If the user explicitly asked for photos and Gemini didn't emit tags, match from our 400+ catalog
-  const asksForImages =
-    /(صور|صورة|صوره|وريني|شوف|ابعتلي|هات|أشكال|image|photo|picture|show me)/i.test(
-      lastUserText
-    );
-  if (requests.length === 0 && !hasMedia && asksForImages) {
-    const matches = findCatalogMatches(lastUserText, 4);
-    if (matches.length > 0) {
-      for (const m of matches) {
-        requests.push({ query: m.wikiTitle, caption: m.ar });
-      }
-    }
-  }
-
-  if (requests.length === 0) {
-    return { cleanedText, images: [] };
-  }
-
-  const resolvedList = await Promise.all(
-    requests.map(async (item): Promise<ResolvedImage | null> => {
-      const url = await resolveEgyptImage(item.query);
-      if (!url) return null;
-      return {
-        imageUrl: url,
-        caption: item.caption,
-      };
-    })
-  );
-
-  const images = resolvedList.filter((item): item is ResolvedImage =>
-    Boolean(item)
-  );
-  return { cleanedText, images };
-}
 
 async function startServer() {
   const app = express();
@@ -498,6 +270,7 @@ async function startServer() {
         "package.json",
         "tsconfig.json",
         "vite.config.ts",
+        "vercel.json",
         ".env.example",
         "server.ts",
       ];
@@ -528,6 +301,7 @@ async function startServer() {
         }
       };
 
+      collectDir("api", new Set());
       collectDir("src", new Set());
       collectDir("server", new Set());
       collectDir("public", new Set(["assets"]));
@@ -873,80 +647,14 @@ async function startServer() {
         return;
       }
 
-      if (!process.env.GEMINI_API_KEY) {
-        res.status(500).json({
-          error: "Athary AI service is temporarily unavailable. Please try again later.",
-        });
-        return;
-      }
-
-      const { contents } = req.body as { contents?: IncomingContent[] };
+      const { contents } = req.body as { contents?: unknown };
       if (!Array.isArray(contents) || contents.length === 0) {
         res.status(400).json({ error: "Conversation contents are required." });
         return;
       }
 
-      const sanitizedContents: IncomingContent[] = contents
-        .filter(
-          (turn) =>
-            (turn.role === "user" || turn.role === "model") &&
-            Array.isArray(turn.parts) &&
-            turn.parts.length > 0
-        )
-        .map((turn) => ({
-          role: turn.role,
-          parts: turn.parts
-            .filter(
-              (p) =>
-                (typeof p.text === "string" && p.text.trim().length > 0) ||
-                (p.inlineData &&
-                  typeof p.inlineData.data === "string" &&
-                  typeof p.inlineData.mimeType === "string")
-            )
-            .map((p) => {
-              if (p.inlineData) {
-                return {
-                  inlineData: {
-                    mimeType: p.inlineData.mimeType,
-                    data: p.inlineData.data,
-                  },
-                };
-              }
-              return { text: p.text ?? "" };
-            }),
-        }))
-        .filter((turn) => turn.parts.length > 0);
-
-      if (sanitizedContents.length === 0) {
-        res.status(400).json({ error: "Message cannot be empty." });
-        return;
-      }
-
-      const lastTurn = sanitizedContents[sanitizedContents.length - 1];
-      const lastUserText = lastTurn.parts
-        .map((p) => p.text || "")
-        .join(" ")
-        .trim();
-      const hasMedia = sanitizedContents.some((turn) =>
-        turn.parts.some((p) => Boolean(p.inlineData))
-      );
-
-      const ai = getGeminiClient();
-      const rawReply = await generateWithRetry(
-        ai,
-        sanitizedContents,
-        !hasMedia
-      );
-      const { cleanedText, images } = await extractAndResolveImages(
-        rawReply,
-        lastUserText,
-        hasMedia
-      );
-
-      res.json({
-        text: cleanedText || rawReply,
-        images,
-      });
+      const result = await runAtharyChat(contents);
+      res.json(result);
     } catch (error: unknown) {
       const { status, message } = parseErrorMessage(error);
       console.error("[Athary AI /api/chat error]", status, message);

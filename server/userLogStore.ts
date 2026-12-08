@@ -1,4 +1,5 @@
 import fs from "fs";
+import os from "os";
 import path from "path";
 import * as XLSX from "xlsx";
 
@@ -22,7 +23,9 @@ export interface RegisteredUserSummary {
   loginCount: number;
 }
 
-const DATA_DIR = path.resolve(process.cwd(), "data");
+const DATA_DIR = process.env.VERCEL
+  ? path.join(os.tmpdir(), "athary-data")
+  : path.resolve(process.cwd(), "data");
 const LOG_FILE = path.join(DATA_DIR, "athary-activity-log.json");
 
 function ensureDataDir(): void {
@@ -46,8 +49,12 @@ export function readActivityLogs(): ActivityLogEntry[] {
 }
 
 function writeActivityLogs(logs: ActivityLogEntry[]): void {
-  ensureDataDir();
-  fs.writeFileSync(LOG_FILE, JSON.stringify(logs, null, 2), "utf8");
+  try {
+    ensureDataDir();
+    fs.writeFileSync(LOG_FILE, JSON.stringify(logs, null, 2), "utf8");
+  } catch {
+    // Ignore filesystem write errors in read-only serverless environments
+  }
 }
 
 function formatEgyptDateTime(ts: number): string {

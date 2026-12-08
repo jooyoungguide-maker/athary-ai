@@ -356,11 +356,25 @@ export default function App() {
         });
 
       for (const base of candidateBases) {
+        const endpoint = `${base}/api/chat`;
         try {
           const attemptRes = await sendToServer(base);
           const contentType = attemptRes.headers.get("content-type") || "";
-          if (base && !contentType.includes("application/json")) {
-            throw new Error("Non-JSON cross-origin response");
+          if (
+            candidateBases.length > 1 &&
+            base &&
+            !contentType.includes("application/json")
+          ) {
+            const preview = await attemptRes.text().catch(() => "");
+            console.warn("[Athary AI fallback triggered]", {
+              endpoint,
+              status: attemptRes.status,
+              contentType,
+              bodyPreview: preview.slice(0, 200),
+            });
+            throw new Error(
+              `Non-JSON cross-origin response (HTTP ${attemptRes.status})`
+            );
           }
           response = attemptRes;
           resolvedApiBase = base;
@@ -399,7 +413,12 @@ export default function App() {
         try {
           response = await sendToServer(apiBase);
           resolvedApiBase = apiBase;
-        } catch {
+        } catch (retryErr) {
+          console.error("[Athary AI network error]", {
+            endpoint: `${apiBase}/api/chat`,
+            error: retryErr,
+            initialError: lastNetworkErr,
+          });
           throw lastNetworkErr instanceof Error
             ? new Error(
                 "Could not reach the Athary AI server. Please check your connection and try again."
@@ -408,15 +427,50 @@ export default function App() {
         }
       }
 
-      const data = (await response.json()) as {
+      const rawResponseText = await response.text();
+      const responseContentType = response.headers.get("content-type") || "";
+      let data: {
         text?: string;
         images?: AiImagePayload[];
         error?: string;
-      };
+      } = {};
+
+      try {
+        data = rawResponseText
+          ? (JSON.parse(rawResponseText) as typeof data)
+          : {};
+      } catch (parseErr) {
+        console.error("[Athary AI invalid JSON response]", {
+          endpoint: `${resolvedApiBase}/api/chat`,
+          status: response.status,
+          statusText: response.statusText,
+          contentType: responseContentType,
+          responseText: rawResponseText.slice(0, 1000),
+          parseError: parseErr,
+        });
+        const cleanSnippet = rawResponseText
+          .replace(/<[^>]+>/g, " ")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 180);
+        throw new Error(
+          `Server returned non-JSON response (HTTP ${response.status}${
+            response.statusText ? ` ${response.statusText}` : ""
+          }): ${cleanSnippet || "Empty response body"}`
+        );
+      }
 
       if (!response.ok || !data.text) {
+        console.error("[Athary AI API error]", {
+          endpoint: `${resolvedApiBase}/api/chat`,
+          status: response.status,
+          statusText: response.statusText,
+          contentType: responseContentType,
+          responseText: rawResponseText.slice(0, 1000),
+        });
         throw new Error(
-          data.error || "Unable to reach Athary AI right now. Please try again."
+          data.error ||
+            `Athary AI request failed (HTTP ${response.status}). Please try again.`
         );
       }
 

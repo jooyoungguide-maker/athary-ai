@@ -80,9 +80,30 @@ export const AtlasModal: React.FC<AtlasModalProps> = ({
     });
 
     fetch(`${apiBase}/api/catalog?${params.toString()}`)
-      .then((res) => {
-        if (!res.ok) throw new Error("Catalog API unavailable");
-        return res.json();
+      .then(async (res) => {
+        const rawText = await res.text();
+        if (!res.ok) {
+          console.error("[Athary AI /api/catalog error]", {
+            status: res.status,
+            statusText: res.statusText,
+            bodyPreview: rawText.slice(0, 400),
+          });
+          throw new Error(`Catalog API failed (HTTP ${res.status})`);
+        }
+        try {
+          return JSON.parse(rawText) as {
+            total?: number;
+            filteredTotal?: number;
+            items?: CatalogItem[];
+          };
+        } catch (parseErr) {
+          console.error("[Athary AI /api/catalog invalid JSON]", {
+            status: res.status,
+            bodyPreview: rawText.slice(0, 400),
+            parseError: parseErr,
+          });
+          throw parseErr;
+        }
       })
       .then(
         (data: {
