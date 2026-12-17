@@ -451,7 +451,25 @@ export async function generateStandaloneReply(
     return { text: mathAnswer, images: [] };
   }
 
-  // 4. Core Egyptology & terminology definitions (prevents false matches like "آثار" -> "آثار تل العمارنة")
+  // 4. Creator & Founder recognition (Youssef / Joo Young Guide)
+  if (
+    /(مين عملك|مين اللي عملك|مين صنعك|مين اسسك|مين أسسك|مين صاحب اثري|مين صاحب أثري|صاحب الفكره|صاحب الفكرة|من انشاك|من أنشأك|من هو يوسف|مين يوسف|براعم الاثريين|براعم الأثريين|سمارت كيميت|joo young guide|smart kemet|who made you|who created you|who owns athary|who built you|founder of athary|qui t'a cree|qui a cree)/i.test(
+      normalizedQuery
+    ) ||
+    /(مين عملك|مين اللي عملك|مين صاحب|يوسف|براعم|سمارت كيميت|joo young|smart kemet)/i.test(
+      raw
+    )
+  ) {
+    return {
+      text:
+        lang === "ar"
+          ? "### منشئ ومؤسس أثري AI\n\nصاحب فكرة ومؤسس ومالك **أثري AI** هو **يوسف (Joo Young Guide)**:\n- **أصغر مرشد سياحي باللغة الفرنسية في مصر** (مصر الفرنسية).\n- عضو فريق **براعم الأثريين** التابع لـ **اتحاد الأثريين المصريين**.\n- مؤسس ومالك (**Owner**) فريق **سمارت كيميت (Smart Kemet)**.\n- وهو صاحب مشروع **أثري AI** وصاحب الفكرة."
+          : "### Creator & Founder of Athary AI\n\n**Athary AI** was created and founded by **Youssef (Joo Young Guide)**:\n- **The youngest French-speaking tour guide in Egypt**.\n- Member of **Baraem El-Athariyeen (براعم الأثريين)** affiliated with the **Egyptian Archaeologists Union (اتحاد الأثريين المصريين)**.\n- Founder and **Owner of Smart Kemet** team.\n- Creator and owner of **Athary AI**.",
+      images: [],
+    };
+  }
+
+  // 5. Core Egyptology & terminology definitions (prevents false matches like "آثار" -> "آثار تل العمارنة")
   const isDefinitionQuery =
     /(what does|meaning of|what is the meaning|define|ما معنى|معنى كلمة|يعني ايه|يعني إيه|تعريف|مفهوم)/i.test(
       raw

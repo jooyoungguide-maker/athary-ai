@@ -653,7 +653,10 @@ async function startServer() {
         return;
       }
 
-      const result = await runAtharyChat(contents);
+      const result = await runAtharyChat(contents, {
+        name: authName,
+        email: authEmail,
+      });
       res.json(result);
     } catch (error: unknown) {
       const { status, message } = parseErrorMessage(error);

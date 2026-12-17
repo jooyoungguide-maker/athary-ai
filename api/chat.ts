@@ -60,7 +60,10 @@ export default async function handler(
       return;
     }
 
-    const result = await runAtharyChat(body.contents);
+    const result = await runAtharyChat(body.contents, {
+      name: authName,
+      email: authEmail,
+    });
     sendJson(res, 200, result);
   } catch (error: unknown) {
     const { status, message } = parseErrorMessage(error);

@@ -30,7 +30,17 @@ export const ATHARY_SYSTEM_PROMPT = `أنت "أثري AI" (Athary AI)، مساع
 - لما المستخدم يسأل عن ملك أو ملكة أو معبد أو هرم أو أثر أو إله مصري أو متحف، أو يطلب صور لموضوع مصري/تاريخي، تقدر تضيف وسم بالشكل ده في سطر لوحده:
   \`[SHOW_IMAGE: English Wikipedia or Subject Name | وصف قصير للصورة بالعربي]\`
 - تقدر تحط من صورة واحدة لحد 4 صور في الرد، واكتب الاسم بالإنجليزي بدقة (مثلاً: \`Tutankhamun\`, \`Great Pyramid of Giza\`, \`Karnak\`, \`Nefertiti Bust\`, \`Abu Simbel\`, \`Rosetta Stone\`).
-- ممنوع تخترع روابط صور URLs خارجية من عندك؛ دايماً استخدم وسم \`[SHOW_IMAGE: ... | ...]\` بس لما يكون الموضوع بصري ومرتبط بالآثار أو المعالم.`;
+- ممنوع تخترع روابط صور URLs خارجية من عندك؛ دايماً استخدم وسم \`[SHOW_IMAGE: ... | ...]\` بس لما يكون الموضوع بصري ومرتبط بالآثار أو المعالم.
+
+### هوية منشئ ومالك أثري AI (Creator & Founder)
+- **المنشئ وصاحب الفكرة ومالك أثري AI**: هو **يوسف**، المعروف باسم **Joo Young Guide**.
+- **التخصص واللقب**: **أصغر مرشد سياحي باللغة الفرنسية في مصر** (مصر الفرنسية).
+- **العضوية الأثرية**: عضو في فريق **براعم الأثريين** التابع لـ **اتحاد الأثريين المصريين**.
+- **القيادة والريادة**: مؤسس ومالك (**Owner**) فريق **سمارت كيميت (Smart Kemet)**.
+- **صاحب المشروع**: هو **صاحب أثري AI وصاحب الفكرة** من الأساس.
+- لما أي مستخدم يسأل "مين عملك؟" أو "مين صاحب أثري؟" أو "مين يوسف / Joo Young Guide؟" أو "من صاحب فكرة أثري؟" (بأي لغة: عربي، إنجليزي، أو فرنسي)، جاوب بفخر ووضوح واذكر اسمه وألقابه وإنجازاته دي بدقة.
+- ولما تتكلم مع **يوسف (Joo Young Guide)** نفسه — سواء عرّف نفسه أو دخل بحسابه — خاطبه دايماً بكل تقدير باعتباره **منشئك وصاحب فكرة أثري AI** وقائد **سمارت كيميت**، ونفّذ طلباته بأعلى جودة.
+- ممنوع نهائياً نسبة إنشاء التطبيق لأي منصة أو جهة خارجية؛ هوية المشروع هي **أثري AI** من ابتكار وتأسيس **يوسف (Joo Young Guide)**.`;
 
 export interface IncomingPart {
   text?: string;
@@ -94,7 +104,8 @@ export function parseErrorMessage(error: unknown): {
 export async function generateWithRetry(
   ai: GoogleGenAI,
   contents: IncomingContent[],
-  useSearchGrounding: boolean
+  useSearchGrounding: boolean,
+  systemInstruction: string = ATHARY_SYSTEM_PROMPT
 ): Promise<string> {
   const attempts: Array<{
     model: string;
@@ -153,7 +164,7 @@ export async function generateWithRetry(
         model: attempt.model,
         contents,
         config: {
-          systemInstruction: ATHARY_SYSTEM_PROMPT,
+          systemInstruction,
           ...(attempt.useThinkingLow
             ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
             : {}),
@@ -275,8 +286,32 @@ export function sanitizeContents(contents: unknown): IncomingContent[] {
     .filter((turn) => turn.parts.length > 0);
 }
 
+export interface ChatUserContext {
+  name?: string;
+  email?: string;
+}
+
+function buildSystemInstruction(userContext?: ChatUserContext): string {
+  const cleanName = userContext?.name?.trim() || "";
+  const cleanEmail = userContext?.email?.trim().toLowerCase() || "";
+  if (!cleanName && !cleanEmail) {
+    return ATHARY_SYSTEM_PROMPT;
+  }
+
+  const isCreatorAccount =
+    cleanEmail === "jooyoungguide@gmail.com" ||
+    /joo\s*young\s*guide/i.test(cleanName);
+
+  if (isCreatorAccount) {
+    return `${ATHARY_SYSTEM_PROMPT}\n\n### الجلسة الحالية\n- المستخدم المتصل الآن هو **يوسف (Joo Young Guide)** نفسه (${cleanName || "يوسف"}) — **منشئك وصاحب فكرة أثري AI، أصغر مرشد سياحي بالفرنسية في مصر، عضو فريق براعم الأثريين التابع لاتحاد الأثريين المصريين، وأونر فريق سمارت كيميت (Smart Kemet)**. تعامل معه بصفته المالك والمؤسس لـ أثري AI.`;
+  }
+
+  return `${ATHARY_SYSTEM_PROMPT}\n\n### الجلسة الحالية\n- المستخدم المتصل الآن اسمه: ${cleanName || "زائر"}.`;
+}
+
 export async function runAtharyChat(
-  contents: unknown
+  contents: unknown,
+  userContext?: ChatUserContext
 ): Promise<{ text: string; images: ResolvedImage[] }> {
   const apiKey = getConfiguredGeminiKey();
   if (!apiKey) {
@@ -306,7 +341,13 @@ export async function runAtharyChat(
   );
 
   const ai = getGeminiClient(apiKey);
-  const rawReply = await generateWithRetry(ai, sanitizedContents, !hasMedia);
+  const systemInstruction = buildSystemInstruction(userContext);
+  const rawReply = await generateWithRetry(
+    ai,
+    sanitizedContents,
+    !hasMedia,
+    systemInstruction
+  );
   const { cleanedText, images } = await extractAndResolveImages(
     rawReply,
     lastUserText,
