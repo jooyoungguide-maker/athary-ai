@@ -8,9 +8,24 @@ import zlib from "zlib";
 import {
   parseErrorMessage,
   runAtharyChat,
+  runAtharyChatStream,
 } from "./server/chatEngine.ts";
+import { parseMediaMode, parseSkillId } from "./server/skills.ts";
+import { handleBookFileRequest } from "./server/bookProxy.ts";
+import { normalizeEgyptianText } from "./server/egyptNormalizer.ts";
+import {
+  MAX_UPLOAD_BYTES,
+  getPublicationCounts,
+  normalizeBookLanguage,
+  normalizePublicationKind,
+  queryPublicBooks,
+  queryPublicBooksWithLive,
+  saveUserBook,
+  toPublicBookFromUser,
+} from "./server/userBooksStore.ts";
 import {
   type CatalogCategory,
+  CATALOG_CATEGORY_COUNTS,
   EGYPT_VISUAL_CATALOG,
   findCatalogMatches,
 } from "./server/egyptCatalog.ts";
@@ -44,7 +59,7 @@ async function startServer() {
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
     res.setHeader(
       "Access-Control-Allow-Headers",
-      "Content-Type, Authorization, x-user-email, x-user-name"
+      "Content-Type, Authorization, x-user-email, x-user-name, x-book-title, x-book-author, x-book-year, x-book-lang, x-book-kind, x-book-filename"
     );
     if (req.method === "OPTIONS") {
       res.status(204).end();
@@ -53,21 +68,74 @@ async function startServer() {
     next();
   });
 
-  // Curated 400+ Egyptology Visual Atlas endpoint
-  app.get("/api/catalog", (req: Request, res: Response) => {
+  // Expanded Egyptology Visual Library & Free Books endpoint
+  app.get("/api/catalog", async (req: Request, res: Response) => {
     const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
+    const lang =
+      typeof req.query.lang === "string" ? req.query.lang.trim() : "all";
     const category =
       typeof req.query.category === "string"
-        ? (req.query.category.trim() as CatalogCategory | "all")
+        ? (req.query.category.trim() as
+            | CatalogCategory
+            | "all"
+            | "places"
+            | "books"
+            | "magazines"
+            | "newspapers"
+            | "comics")
         : "all";
     const offset = Math.max(0, Number(req.query.offset) || 0);
-    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 40));
+    const limit = Math.min(120, Math.max(1, Number(req.query.limit) || 60));
+
+    const pubCounts = getPublicationCounts();
+    const counts = {
+      ...CATALOG_CATEGORY_COUNTS,
+      places:
+        (CATALOG_CATEGORY_COUNTS.site || 0) +
+        (CATALOG_CATEGORY_COUNTS.temple || 0) +
+        (CATALOG_CATEGORY_COUNTS.tomb || 0),
+      ...pubCounts,
+      total: EGYPT_VISUAL_CATALOG.length,
+    };
+
+    const kindMap = {
+      books: "book",
+      magazines: "magazine",
+      newspapers: "newspaper",
+      comics: "comic",
+    } as const;
+
+    if (category in kindMap) {
+      const targetKind = kindMap[category as keyof typeof kindMap];
+      const books =
+        targetKind === "book" && q.length >= 2
+          ? await queryPublicBooksWithLive(q, lang, targetKind)
+          : queryPublicBooks(q, lang, targetKind);
+      res.setHeader("Cache-Control", q ? "public, max-age=60" : "public, max-age=120");
+      res.json({
+        total: EGYPT_VISUAL_CATALOG.length,
+        filteredTotal: books.length,
+        counts,
+        items: [],
+        books: books.slice(offset, offset + limit),
+      });
+      return;
+    }
 
     let items = EGYPT_VISUAL_CATALOG;
-    if (category !== "all") {
+    if (category === "places") {
+      items = items.filter(
+        (item) =>
+          item.category === "site" ||
+          item.category === "temple" ||
+          item.category === "tomb"
+      );
+    } else if (category !== "all") {
       items = items.filter((item) => item.category === category);
     }
     if (q) {
+      const qLower = q.toLowerCase();
+      const qNorm = normalizeEgyptianText(q);
       const matchedIds = new Set(
         findCatalogMatches(q, EGYPT_VISUAL_CATALOG.length).map((m) => m.id)
       );
@@ -75,7 +143,9 @@ async function startServer() {
         (item) =>
           matchedIds.has(item.id) ||
           item.ar.includes(q) ||
-          item.en.toLowerCase().includes(q.toLowerCase()) ||
+          (qNorm.length >= 2 && normalizeEgyptianText(item.ar).includes(qNorm)) ||
+          item.en.toLowerCase().includes(qLower) ||
+          (qNorm.length >= 2 && normalizeEgyptianText(item.en).includes(qNorm)) ||
           (item.era && item.era.includes(q))
       );
     }
@@ -83,8 +153,82 @@ async function startServer() {
     res.json({
       total: EGYPT_VISUAL_CATALOG.length,
       filteredTotal: items.length,
+      counts,
       items: items.slice(offset, offset + limit),
     });
+  });
+
+  // In-app Athary Book Reader, cover proxy & PDF Range streaming (zero source leaks)
+  app.get("/api/book-file", async (req: Request, res: Response) => {
+    const id = typeof req.query.id === "string" ? req.query.id : "";
+    const mode = typeof req.query.mode === "string" ? req.query.mode : "meta";
+    const isDownload = req.query.download === "1";
+    if (!id) {
+      res.status(400).json({ error: "Missing required query parameter: id" });
+      return;
+    }
+    try {
+      await handleBookFileRequest(req, res, id, mode, isDownload);
+    } catch (err) {
+      console.error("[Athary /api/book-file error]", err);
+      if (!res.headersSent && !res.writableEnded) {
+        res.status(502).json({ error: "Could not load publication right now." });
+      } else if (!res.writableEnded && !res.destroyed) {
+        res.end();
+      }
+    }
+  });
+
+  // Upload a user-contributed PDF book directly into Athary AI Library
+  app.post("/api/books/upload", async (req: Request, res: Response) => {
+    const decodeHeader = (name: string): string => {
+      const raw = req.header(name) || "";
+      try {
+        return decodeURIComponent(raw).trim();
+      } catch {
+        return raw.trim();
+      }
+    };
+
+    try {
+      const title = decodeHeader("x-book-title");
+      const author = decodeHeader("x-book-author");
+      const year = decodeHeader("x-book-year");
+      const language = normalizeBookLanguage(decodeHeader("x-book-lang"));
+      const kind = normalizePublicationKind(decodeHeader("x-book-kind"));
+      const fileName = decodeHeader("x-book-filename") || "book.pdf";
+
+      const chunks: Buffer[] = [];
+      let totalBytes = 0;
+      for await (const chunk of req) {
+        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        totalBytes += buf.length;
+        if (totalBytes > MAX_UPLOAD_BYTES) {
+          res.status(413).json({ error: "PDF file exceeds the 45 MB limit." });
+          return;
+        }
+        chunks.push(buf);
+      }
+      const pdfBuffer = Buffer.concat(chunks);
+      const saved = saveUserBook({
+        title,
+        author,
+        year,
+        language,
+        kind,
+        fileName,
+        pdfBuffer,
+      });
+
+      res.status(201).json({
+        ok: true,
+        book: toPublicBookFromUser(saved),
+      });
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : "Failed to upload book.";
+      res.status(400).json({ error: message });
+    }
   });
 
   // Resolve a single topic name to a verified Wikipedia/Wikimedia image URL
@@ -647,16 +791,149 @@ async function startServer() {
         return;
       }
 
-      const { contents } = req.body as { contents?: unknown };
+      const { contents, skillId, mediaMode, userMemory, activeBook, stream } =
+        req.body as {
+          contents?: unknown;
+          skillId?: unknown;
+          mediaMode?: unknown;
+          stream?: unknown;
+          userMemory?: {
+            depth?: unknown;
+            recentTopics?: unknown;
+            preferredLang?: unknown;
+            userRole?: unknown;
+          };
+          activeBook?: {
+            id?: unknown;
+            title?: unknown;
+            author?: unknown;
+            language?: unknown;
+            pageNum?: unknown;
+            pageText?: unknown;
+          };
+        };
       if (!Array.isArray(contents) || contents.length === 0) {
         res.status(400).json({ error: "Conversation contents are required." });
         return;
       }
 
-      const result = await runAtharyChat(contents, {
-        name: authName,
-        email: authEmail,
-      });
+      const safeMemory =
+        userMemory && typeof userMemory === "object"
+          ? {
+              depth:
+                userMemory.depth === "simple" || userMemory.depth === "academic"
+                  ? (userMemory.depth as "simple" | "academic")
+                  : ("balanced" as const),
+              recentTopics: Array.isArray(userMemory.recentTopics)
+                ? userMemory.recentTopics
+                    .filter((t): t is string => typeof t === "string")
+                    .slice(0, 8)
+                : [],
+              preferredLang:
+                userMemory.preferredLang === "ar" ||
+                userMemory.preferredLang === "en" ||
+                userMemory.preferredLang === "fr"
+                  ? (userMemory.preferredLang as "ar" | "en" | "fr")
+                  : undefined,
+              userRole:
+                userMemory.userRole === "guide" ||
+                userMemory.userRole === "student" ||
+                userMemory.userRole === "researcher"
+                  ? (userMemory.userRole as "guide" | "student" | "researcher")
+                  : undefined,
+            }
+          : undefined;
+
+      const safeActiveBook =
+        activeBook &&
+        typeof activeBook.id === "string" &&
+        typeof activeBook.title === "string"
+          ? {
+              id: activeBook.id.slice(0, 80),
+              title: activeBook.title.slice(0, 200),
+              author:
+                typeof activeBook.author === "string"
+                  ? activeBook.author.slice(0, 120)
+                  : undefined,
+              language:
+                activeBook.language === "en" || activeBook.language === "fr"
+                  ? (activeBook.language as "en" | "fr")
+                  : ("ar" as const),
+              pageNum:
+                typeof activeBook.pageNum === "number" &&
+                Number.isFinite(activeBook.pageNum)
+                  ? Math.max(1, Math.floor(activeBook.pageNum))
+                  : undefined,
+              pageText:
+                typeof activeBook.pageText === "string"
+                  ? activeBook.pageText.slice(0, 4000)
+                  : undefined,
+            }
+          : undefined;
+
+      const parsedSkill = parseSkillId(skillId);
+      const chatOpts = {
+        skillId: parsedSkill,
+        mediaMode: parseMediaMode(mediaMode),
+        userMemory: safeMemory,
+        activeBook: safeActiveBook,
+      };
+
+      if (stream === true && parsedSkill !== "visual_studio") {
+        res.status(200);
+        res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+        res.setHeader("Cache-Control", "no-cache, no-transform");
+        res.setHeader("Connection", "keep-alive");
+        res.setHeader("X-Accel-Buffering", "no");
+        res.flushHeaders?.();
+
+        let clientGone = false;
+        const onClose = () => {
+          if (!res.writableEnded) clientGone = true;
+        };
+        res.on("close", onClose);
+
+        try {
+          const result = await runAtharyChatStream(
+            contents,
+            { name: authName, email: authEmail },
+            chatOpts,
+            (delta) => {
+              if (!clientGone && !res.writableEnded && !res.destroyed) {
+                res.write(
+                  `data: ${JSON.stringify({ type: "delta", text: delta })}\n\n`
+                );
+              }
+            }
+          );
+          if (!clientGone && !res.writableEnded && !res.destroyed) {
+            res.write(
+              `data: ${JSON.stringify({ type: "done", payload: result })}\n\n`
+            );
+            res.end();
+          }
+        } catch (streamErr) {
+          const { message } = parseErrorMessage(streamErr);
+          if (!clientGone && !res.writableEnded && !res.destroyed) {
+            res.write(
+              `data: ${JSON.stringify({ type: "error", error: message })}\n\n`
+            );
+            res.end();
+          }
+        } finally {
+          res.off("close", onClose);
+        }
+        return;
+      }
+
+      const result = await runAtharyChat(
+        contents,
+        {
+          name: authName,
+          email: authEmail,
+        },
+        chatOpts
+      );
       res.json(result);
     } catch (error: unknown) {
       const { status, message } = parseErrorMessage(error);

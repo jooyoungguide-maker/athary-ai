@@ -16,6 +16,7 @@ export default defineConfig(() => {
         includeAssets: [
           'icon.svg',
           'apple-touch-icon.png',
+          'og-image.jpg',
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
@@ -58,9 +59,26 @@ export default defineConfig(() => {
           skipWaiting: true,
           clientsClaim: true,
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api\//, /^\/api$/],
+          navigateFallbackDenylist: [/^\/api\//, /^\/api$/, /^\/pdf\.worker\.min\.mjs$/],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           runtimeCaching: [
+            {
+              urlPattern: ({url}) =>
+                url.pathname === '/api/book-file' &&
+                url.searchParams.get('mode') === 'cover',
+              handler: 'CacheFirst',
+              method: 'GET',
+              options: {
+                cacheName: 'athary-book-covers-v1',
+                expiration: {
+                  maxEntries: 400,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
             {
               urlPattern: ({url}) => url.pathname.startsWith('/api/'),
               handler: 'NetworkOnly',

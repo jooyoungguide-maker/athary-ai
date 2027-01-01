@@ -1,3 +1,7 @@
+import { EXPANDED_RAW_CATALOG } from "./egyptExpandedCatalog.ts";
+import { ALL_HISTORY_RAW_CATALOG } from "./egyptAllHistoryCatalog.ts";
+import { EXTRA_RAW_CATALOG } from "./egyptExtraCatalog.ts";
+
 export type CatalogCategory =
   | "king"
   | "site"
@@ -16,8 +20,10 @@ export interface EgyptCatalogEntry {
   era?: string;
 }
 
-// 400+ curated Egyptian kings, queens, archaeological sites, temples, tombs, artifacts, deities, and museums
+// 6,500+ curated & verified entries spanning ALL of Egyptian history (Stone Age to Modern Egypt)
 const RAW_CATALOG: Array<[string, string, string, CatalogCategory, string?]> = [
+  ...ALL_HISTORY_RAW_CATALOG,
+  ...EXTRA_RAW_CATALOG,
   // ================= KINGS & QUEENS (ملوك وملكات مصر) =================
   ["نعرمر (مينا)", "King Narmer (Menes)", "Narmer", "king", "الأسرة 1"],
   ["حور عحا", "Hor-Aha", "Hor-Aha", "king", "الأسرة 1"],
@@ -782,16 +788,30 @@ const RAW_CATALOG: Array<[string, string, string, CatalogCategory, string?]> = [
   ["المجلس الأعلى للآثار", "Supreme Council of Antiquities", "Supreme Council of Antiquities", "museum", "هيئات أثرية"],
 ];
 
-export const EGYPT_VISUAL_CATALOG: EgyptCatalogEntry[] = RAW_CATALOG.map(
-  ([ar, en, wikiTitle, category, era], idx) => ({
-    id: `eg-${idx + 1}`,
-    ar,
-    en,
-    wikiTitle,
-    category,
-    era,
-  })
-);
+export const EGYPT_VISUAL_CATALOG: EgyptCatalogEntry[] = [
+  ...RAW_CATALOG,
+  ...EXPANDED_RAW_CATALOG,
+].map(([ar, en, wikiTitle, category, era], idx) => ({
+  id: `eg-${idx + 1}`,
+  ar,
+  en,
+  wikiTitle,
+  category,
+  era,
+}));
+
+export const CATALOG_CATEGORY_COUNTS: Record<CatalogCategory, number> = {
+  king: 0,
+  site: 0,
+  temple: 0,
+  tomb: 0,
+  artifact: 0,
+  deity: 0,
+  museum: 0,
+};
+for (const entry of EGYPT_VISUAL_CATALOG) {
+  CATALOG_CATEGORY_COUNTS[entry.category] += 1;
+}
 
 function normalizeArabic(text: string): string {
   return text

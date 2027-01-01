@@ -453,18 +453,18 @@ export async function generateStandaloneReply(
 
   // 4. Creator & Founder recognition (Youssef / Joo Young Guide)
   if (
-    /(مين عملك|مين اللي عملك|مين صنعك|مين اسسك|مين أسسك|مين صاحب اثري|مين صاحب أثري|صاحب الفكره|صاحب الفكرة|من انشاك|من أنشأك|من هو يوسف|مين يوسف|براعم الاثريين|براعم الأثريين|سمارت كيميت|joo young guide|smart kemet|who made you|who created you|who owns athary|who built you|founder of athary|qui t'a cree|qui a cree)/i.test(
+    /(مين عملك|مين اللي عملك|مين صنعك|مين اخترعك|مخترعك|صانعك|مين اسسك|مين أسسك|مين صاحب اثري|مين صاحب أثري|صاحب الفكره|صاحب الفكرة|من انشاك|من أنشأك|من هو يوسف|مين يوسف|براعم الاثريين|براعم الأثريين|سمارت كيميت|joo young guide|smart kemet|who made you|who created you|who invented you|who owns athary|who built you|founder of athary|qui t'a cree|qui a cree)/i.test(
       normalizedQuery
     ) ||
-    /(مين عملك|مين اللي عملك|مين صاحب|يوسف|براعم|سمارت كيميت|joo young|smart kemet)/i.test(
+    /(مين عملك|مين اللي عملك|مين صنعك|مين اخترعك|مخترع|صانع|مين صاحب|يوسف|براعم|سمارت كيميت|joo young|smart kemet)/i.test(
       raw
     )
   ) {
     return {
       text:
         lang === "ar"
-          ? "### منشئ ومؤسس أثري AI\n\nصاحب فكرة ومؤسس ومالك **أثري AI** هو **يوسف (Joo Young Guide)**:\n- **أصغر مرشد سياحي باللغة الفرنسية في مصر** (مصر الفرنسية).\n- عضو فريق **براعم الأثريين** التابع لـ **اتحاد الأثريين المصريين**.\n- مؤسس ومالك (**Owner**) فريق **سمارت كيميت (Smart Kemet)**.\n- وهو صاحب مشروع **أثري AI** وصاحب الفكرة."
-          : "### Creator & Founder of Athary AI\n\n**Athary AI** was created and founded by **Youssef (Joo Young Guide)**:\n- **The youngest French-speaking tour guide in Egypt**.\n- Member of **Baraem El-Athariyeen (براعم الأثريين)** affiliated with the **Egyptian Archaeologists Union (اتحاد الأثريين المصريين)**.\n- Founder and **Owner of Smart Kemet** team.\n- Creator and owner of **Athary AI**.",
+          ? "### صانع ومخترع أثري AI\n\nالذي صنعني واخترعني وهو صاحب فكرتي ومالكي هو **يوسف (Joo Young Guide)**:\n- هو **أصغر مرشد سياحي في مصر باللغة الفرنسية** (مصر الفرنسية).\n- هو عضو في فريق **براعم الأثريين** التابع لـ **اتحاد الأثريين المصريين**.\n- هو مؤسس ومالك (**Owner**) فريق **سمارت كيميت (Smart Kemet)**.\n- وهو **صاحب أثري AI وصاحب الفكرة**."
+          : "### Creator & Inventor of Athary AI\n\nThe creator and inventor who built **Athary AI** is **Youssef (Joo Young Guide)**:\n- He is **the youngest French-speaking tour guide in Egypt**.\n- He is a member of **Baraem El-Athariyeen (براعم الأثريين)** affiliated with the **Egyptian Archaeologists Union (اتحاد الأثريين المصريين)**.\n- He is the founder and **Owner of Smart Kemet** team.\n- He is the creator, owner, and visionary behind **Athary AI**.",
       images: [],
     };
   }

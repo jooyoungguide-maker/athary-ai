@@ -1,0 +1,235 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default-deny catch-all safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Hardened Primitives ----
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwnerPath(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidOptString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidLang(val) {
+      return val is string && val in ['ar', 'en', 'fr'];
+    }
+
+    function isValidKind(val) {
+      return val is string && val in ['book', 'magazine', 'newspaper', 'comic'];
+    }
+
+    // ---- Entity Validators (Synced verbatim with firebase-blueprint.json) ----
+    function isValidPreference(data) {
+      return data.keys().hasAll(['ownerId', 'depth', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'depth', 'userRole', 'preferredLang', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.depth is string && data.depth in ['simple', 'balanced', 'academic']
+        && (!('userRole' in data) || (data.userRole is string && data.userRole in ['guide', 'student', 'researcher', '']))
+        && (!('preferredLang' in data) || isValidLang(data.preferredLang))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedBook(data) {
+      return data.keys().hasAll(['ownerId', 'bookId', 'title', 'language', 'pdfUrl', 'downloadUrl', 'savedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'bookId', 'title', 'author', 'year', 'language', 'kind', 'coverUrl', 'pdfUrl', 'downloadUrl', 'savedAtMs', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.bookId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 300
+        && isValidOptString(data, 'author', 200)
+        && isValidOptString(data, 'year', 40)
+        && isValidLang(data.language)
+        && (!('kind' in data) || isValidKind(data.kind))
+        && isValidOptString(data, 'coverUrl', 500)
+        && data.pdfUrl is string && data.pdfUrl.size() >= 1 && data.pdfUrl.size() <= 500
+        && data.downloadUrl is string && data.downloadUrl.size() >= 1 && data.downloadUrl.size() <= 500
+        && data.savedAtMs is number && data.savedAtMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReadingProgress(data) {
+      return data.keys().hasAll(['ownerId', 'bookId', 'title', 'language', 'pdfUrl', 'downloadUrl', 'pageNum', 'updatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'bookId', 'title', 'author', 'year', 'language', 'kind', 'coverUrl', 'pdfUrl', 'downloadUrl', 'pageNum', 'numPages', 'updatedAtMs', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.bookId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 300
+        && isValidOptString(data, 'author', 200)
+        && isValidOptString(data, 'year', 40)
+        && isValidLang(data.language)
+        && (!('kind' in data) || isValidKind(data.kind))
+        && isValidOptString(data, 'coverUrl', 500)
+        && data.pdfUrl is string && data.pdfUrl.size() >= 1 && data.pdfUrl.size() <= 500
+        && data.downloadUrl is string && data.downloadUrl.size() >= 1 && data.downloadUrl.size() <= 500
+        && data.pageNum is number && data.pageNum >= 1 && data.pageNum <= 50000
+        && (!('numPages' in data) || (data.numPages is number && data.numPages >= 1 && data.numPages <= 50000))
+        && data.updatedAtMs is number && data.updatedAtMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatSession(data) {
+      return data.keys().hasAll(['ownerId', 'chatId', 'title', 'pinned', 'createdAtMs', 'updatedAtMs', 'messages', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'chatId', 'title', 'pinned', 'createdAtMs', 'updatedAtMs', 'messages', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.chatId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.pinned is bool
+        && data.createdAtMs is number && data.createdAtMs >= 0
+        && data.updatedAtMs is number && data.updatedAtMs >= 0
+        && data.messages is list
+        && data.messages.size() <= 40
+        && (data.messages.size() == 0 || data.messages[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ---- /users/{userId}/preferences/{prefId} ----
+    match /users/{userId}/preferences/{prefId} {
+      allow get: if isOwnerPath(userId) && isValidId(userId) && isValidId(prefId) && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isOwnerPath(userId) && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId) && isValidId(prefId)
+        && userId == request.auth.uid
+        && isValidPreference(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId) && isValidId(prefId)
+        && userId == request.auth.uid
+        && isValidPreference(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['depth', 'userRole', 'preferredLang', 'updatedAt']);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(userId) && isValidId(prefId)
+        && userId == request.auth.uid
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // ---- /users/{userId}/savedBooks/{bookId} ----
+    match /users/{userId}/savedBooks/{bookId} {
+      allow get: if isOwnerPath(userId) && isValidId(userId) && isValidId(bookId) && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isOwnerPath(userId) && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId) && isValidId(bookId)
+        && userId == request.auth.uid
+        && isValidSavedBook(incoming())
+        && incoming().bookId == bookId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId) && isValidId(bookId)
+        && userId == request.auth.uid
+        && isValidSavedBook(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().bookId == existing().bookId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'author', 'year', 'language', 'kind', 'coverUrl', 'pdfUrl', 'downloadUrl', 'savedAtMs', 'updatedAt']);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(userId) && isValidId(bookId)
+        && userId == request.auth.uid
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // ---- /users/{userId}/readingProgress/{bookId} ----
+    match /users/{userId}/readingProgress/{bookId} {
+      allow get: if isOwnerPath(userId) && isValidId(userId) && isValidId(bookId) && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isOwnerPath(userId) && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId) && isValidId(bookId)
+        && userId == request.auth.uid
+        && isValidReadingProgress(incoming())
+        && incoming().bookId == bookId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId) && isValidId(bookId)
+        && userId == request.auth.uid
+        && isValidReadingProgress(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().bookId == existing().bookId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'author', 'year', 'language', 'kind', 'coverUrl', 'pdfUrl', 'downloadUrl', 'pageNum', 'numPages', 'updatedAtMs', 'updatedAt']);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(userId) && isValidId(bookId)
+        && userId == request.auth.uid
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // ---- /users/{userId}/chats/{chatId} ----
+    match /users/{userId}/chats/{chatId} {
+      allow get: if isOwnerPath(userId) && isValidId(userId) && isValidId(chatId) && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isOwnerPath(userId) && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId) && isValidId(chatId)
+        && userId == request.auth.uid
+        && isValidChatSession(incoming())
+        && incoming().chatId == chatId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId) && isValidId(chatId)
+        && userId == request.auth.uid
+        && isValidChatSession(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().chatId == existing().chatId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'pinned', 'updatedAtMs', 'messages', 'updatedAt']);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(userId) && isValidId(chatId)
+        && userId == request.auth.uid
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}

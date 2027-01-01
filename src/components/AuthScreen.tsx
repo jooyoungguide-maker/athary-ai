@@ -1,6 +1,8 @@
 import React, { useRef, useState } from "react";
-import { Camera } from "lucide-react";
+import { signInWithPopup } from "firebase/auth";
+import { Camera, Loader2 } from "lucide-react";
 import { motion } from "motion/react";
+import { auth, googleProvider } from "../lib/firebase";
 import { StoredAccount, UserProfile } from "../types/chat";
 import { loadAccounts, saveAccounts } from "../utils/storage";
 import { AtharyEmblem, GoogleLogo, UserAvatar } from "./BrandAssets";
@@ -17,6 +19,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
   const [email, setEmail] = useState("");
   const [avatarUrl, setAvatarUrl] = useState<string>("");
   const [errorMsg, setErrorMsg] = useState("");
+  const [googleLoading, setGoogleLoading] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement>(null);
 
   const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -36,10 +39,40 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
     reader.readAsDataURL(file);
   };
 
-  const handleGoogleSignIn = () => {
-    setErrorMsg(
-      "Google sign-in is display-only. Please enter your name and email below."
-    );
+  const handleGoogleSignIn = async () => {
+    if (googleLoading) return;
+    setErrorMsg("");
+    setGoogleLoading(true);
+    try {
+      const cred = await signInWithPopup(auth, googleProvider);
+      const fbUser = cred.user;
+      if (!fbUser.email) {
+        setErrorMsg("Could not retrieve your Google email. Please try again.");
+        return;
+      }
+      const displayName = fbUser.displayName?.trim() || fbUser.email.split("@")[0];
+      const profile: UserProfile = {
+        name: displayName,
+        email: fbUser.email,
+        avatarUrl: fbUser.photoURL || undefined,
+        provider: "google",
+      };
+      onAuthenticated(profile, "login");
+    } catch (err: unknown) {
+      const code =
+        err && typeof err === "object" && "code" in err
+          ? String((err as { code?: string }).code)
+          : "";
+      if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
+        setErrorMsg("");
+      } else if (code === "auth/popup-blocked") {
+        setErrorMsg("Popup was blocked by your browser. Please allow popups and try again.");
+      } else {
+        setErrorMsg("Google sign-in failed. Please try again or continue with email below.");
+      }
+    } finally {
+      setGoogleLoading(false);
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -108,11 +141,15 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
   };
 
   return (
-    <div className="athary-bg min-h-screen w-full flex flex-col justify-between p-5 sm:p-8 relative overflow-y-auto">
+    <div className="athary-bg min-h-[100dvh] w-full flex flex-col justify-between p-4 sm:p-8 relative overflow-y-auto">
       {/* Top-left circular brand badge */}
       <header className="w-full flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <AtharyEmblem variant="badge" size={44} />
+          <AtharyEmblem
+            variant="badge"
+            size={44}
+            className="athary-emblem-shadow"
+          />
         </div>
       </header>
 
@@ -126,8 +163,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
         >
           {/* Emblem + Sign in Title */}
           <div className="flex items-center justify-center gap-4 mb-6">
-            <AtharyEmblem variant="hero" size={88} />
-            <h1 className="text-3xl sm:text-[34px] font-semibold text-white tracking-tight">
+            <AtharyEmblem
+              variant="hero"
+              size={88}
+              className="athary-emblem-shadow"
+            />
+            <h1 className="text-3xl sm:text-[34px] font-semibold text-white tracking-tight athary-title-shadow">
               Sign in
             </h1>
           </div>
@@ -143,11 +184,18 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
               <div className="-mx-5 sm:-mx-6">
                 <button
                   type="button"
-                  onClick={handleGoogleSignIn}
-                  className="w-full min-h-[54px] bg-[#d9d9d9] hover:bg-[#e4e4e4] active:scale-[0.99] text-[#1c1c1e] font-semibold text-[15px] rounded-full px-6 flex items-center justify-center gap-3.5 transition-all cursor-pointer shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4285F4]"
+                  disabled={googleLoading}
+                  onClick={() => void handleGoogleSignIn()}
+                  className="w-full min-h-[54px] bg-[#d9d9d9] hover:bg-[#e4e4e4] disabled:opacity-70 active:scale-[0.99] text-[#1c1c1e] font-semibold text-[15px] rounded-full px-6 flex items-center justify-center gap-3.5 transition-all cursor-pointer shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4285F4]"
                 >
-                  <GoogleLogo size={22} />
-                  <span className="whitespace-nowrap">Sign in with Google</span>
+                  {googleLoading ? (
+                    <Loader2 className="w-5 h-5 animate-spin text-[#1c1c1e]" />
+                  ) : (
+                    <GoogleLogo size={22} />
+                  )}
+                  <span className="whitespace-nowrap">
+                    {googleLoading ? "Signing in..." : "Sign in with Google"}
+                  </span>
                 </button>
               </div>
 

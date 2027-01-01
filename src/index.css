@@ -3,30 +3,103 @@
 @layer base {
   :root {
     color-scheme: dark;
+    --athary-bg: #050038;
+    --athary-bg-glow: radial-gradient(ellipse 85% 65% at 50% 42%, #1d00d8 0%, #0d007a 42%, #06003e 76%, #030022 100%);
+    --athary-surface: #050505;
+    --athary-surface-2: #0e0e0e;
+    --athary-surface-hover: #181818;
+    --athary-border: rgba(255, 255, 255, 0.14);
+    --athary-border-strong: rgba(255, 255, 255, 0.32);
+    --athary-text: #f8fafc;
+    --athary-text-muted: #a1a1aa;
+    --athary-user-bubble: #111111;
+    --athary-user-text: #ffffff;
+    --athary-accent: #2563eb;
+    --athary-accent-soft: rgba(37, 99, 235, 0.18);
+    --athary-accent-text: #93c5fd;
+    --athary-scroll-thumb: rgba(161, 161, 170, 0.32);
   }
 
   html,
   body,
   #root {
     height: 100%;
-    font-family: "Plus Jakarta Sans", "Alexandria", system-ui, -apple-system, sans-serif;
+    font-family: "Plus Jakarta Sans", "Alexandria", "Noto Sans Egyptian Hieroglyphs", "Noto Sans Coptic", system-ui, -apple-system, sans-serif;
+    background-color: #050038;
+    color: #f8fafc;
   }
 }
 
 .athary-library {
-  font-family: "Alexandria", "Plus Jakarta Sans", system-ui, sans-serif;
+  font-family: "Alexandria", "Plus Jakarta Sans", "Noto Sans Egyptian Hieroglyphs", "Noto Sans Coptic", system-ui, sans-serif;
   letter-spacing: 0;
 }
 
-/* Deep royal indigo-to-black radial atmosphere matching Athary AI */
-.athary-bg {
-  background:
-    radial-gradient(ellipse 90% 65% at 50% 42%, #13008a 0%, #090057 42%, #04002b 76%, #01000d 100%);
+.athary-ancient-font {
+  font-family: "Plus Jakarta Sans", "Alexandria", "Noto Sans Egyptian Hieroglyphs", "Noto Sans Coptic", system-ui, sans-serif;
 }
 
-/* Subtle custom scrollbar for chat stream & drawer history */
+.athary-card-perf {
+  content-visibility: auto;
+  contain-intrinsic-size: 92px;
+}
+
+/* Original signature Athary AI deep royal-blue radial atmosphere */
+.athary-bg {
+  background-color: #050038;
+  background-image: radial-gradient(
+    ellipse 85% 65% at 50% 42%,
+    #1d00d8 0%,
+    #0d007a 42%,
+    #06003e 76%,
+    #030022 100%
+  );
+}
+
+/* Pure black surfaces for sidebar, cards, modals & composer */
+.athary-surface {
+  background-color: rgba(5, 5, 5, 0.96);
+  border-color: var(--athary-border);
+  color: var(--athary-text);
+}
+
+.athary-surface-2 {
+  background-color: rgba(14, 14, 14, 0.96);
+  border-color: var(--athary-border);
+  color: var(--athary-text);
+}
+
+/* Crisp separation shadows so emblem & open text pop off the royal-blue background */
+.athary-emblem-shadow {
+  filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.72))
+    drop-shadow(0 0 18px rgba(0, 0, 0, 0.48))
+    drop-shadow(0 0 10px rgba(255, 255, 255, 0.22));
+}
+
+.athary-text-shadow {
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.78), 0 1px 3px rgba(0, 0, 0, 0.92);
+}
+
+.athary-title-shadow {
+  text-shadow: 0 6px 26px rgba(0, 0, 0, 0.85), 0 2px 8px rgba(0, 0, 0, 0.95);
+}
+
+/* Black download button with crisp white text and white border */
+.athary-btn-download {
+  background-color: #000000;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+}
+
+.athary-btn-download:hover {
+  background-color: #171717;
+  border-color: #ffffff;
+}
+
+/* Clean custom scrollbar */
 .athary-scroll::-webkit-scrollbar {
   width: 6px;
+  height: 6px;
 }
 
 .athary-scroll::-webkit-scrollbar-track {
@@ -34,12 +107,51 @@
 }
 
 .athary-scroll::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--athary-scroll-thumb);
   border-radius: 9999px;
 }
 
 .athary-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.45);
+}
+
+/* Skeleton shimmer */
+@keyframes athary-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.athary-skeleton {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.08) 25%,
+    rgba(255, 255, 255, 0.22) 50%,
+    rgba(255, 255, 255, 0.08) 75%
+  );
+  background-size: 200% 100%;
+  animation: athary-shimmer 1.6s ease-in-out infinite;
+}
+
+/* Soft blinking caret during word-by-word response reveal */
+@keyframes athary-caret {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.15; }
+}
+
+.athary-caret {
+  display: inline-block;
+  width: 7px;
+  height: 15px;
+  margin-inline-start: 4px;
+  vertical-align: -2px;
+  border-radius: 2px;
+  background: #60a5fa;
+  box-shadow: 0 0 8px rgba(0, 0, 0, 0.85);
+  animation: athary-caret 0.9s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

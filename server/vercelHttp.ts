@@ -5,7 +5,7 @@ export function applyCorsHeaders(res: ServerResponse): void {
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader(
     "Access-Control-Allow-Headers",
-    "Content-Type, Authorization, x-user-email, x-user-name"
+    "Content-Type, Authorization, x-user-email, x-user-name, x-book-title, x-book-author, x-book-year, x-book-lang, x-book-kind, x-book-filename"
   );
   res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
 }

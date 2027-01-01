@@ -41,18 +41,60 @@ async function fetchWithTimeout(
   }
 }
 
+const BAD_IMAGE_RE =
+  /(\.svg|\.gif|\.pdf|\.tiff?|coat[_ -]?of[_ -]?arms|flag[_ -]?of|logo|icon|map[_ -]?of|location[_ -]?map|locator|diagram|chart|graph|floor[_ -]?plan|blank[_ -]?map|symbol|emblem|stamp|signature|seal[_ -]?of|wordmark|wikimedia|commons-logo|wiki\.png)/i;
+
+function isQualityPhotoUrl(rawUrl: string | undefined): rawUrl is string {
+  if (!rawUrl || !rawUrl.startsWith("http")) return false;
+  if (BAD_IMAGE_RE.test(rawUrl)) return false;
+  return /\.(jpe?g|png|webp)(\?|$)/i.test(rawUrl) || rawUrl.includes("/thumb/");
+}
+
+function preferHighResUrl(rawUrl: string): string {
+  // Bump Wikimedia thumb widths below 1200px up to 1400px for crisp HD/video rendering
+  return rawUrl.replace(/\/(\d{2,3})px-([^/?#]+)/i, (_m, wStr: string, rest: string) => {
+    const w = Number(wStr);
+    if (Number.isFinite(w) && w > 0 && w < 1200) {
+      return `/1400px-${rest}`;
+    }
+    return _m;
+  });
+}
+
 async function lookupWikipediaSummaryImage(
   title: string
 ): Promise<string | null> {
   const slug = encodeURIComponent(title.trim().replace(/\s+/g, "_"));
   const res = await fetchWithTimeout(
-    `https://en.wikipedia.org/api/rest_v1/page/summary/${slug}`
+    `https://en.wikipedia.org/api/rest_v1/page/summary/${slug}`,
+    6000
   );
   if (!res.ok) return null;
-  const data = (await res.json()) as WikiSummaryResponse;
-  const rawUrl = data.thumbnail?.source || data.originalimage?.source;
-  if (!rawUrl || !rawUrl.startsWith("http")) return null;
-  return rawUrl;
+  const data = (await res.json()) as WikiSummaryResponse & {
+    thumbnail?: { source?: string; width?: number; height?: number };
+    originalimage?: { source?: string; width?: number; height?: number };
+  };
+  const orig = data.originalimage?.source;
+  const thumb = data.thumbnail?.source;
+  const origW = data.originalimage?.width ?? 0;
+  const origH = data.originalimage?.height ?? 0;
+
+  if (
+    isQualityPhotoUrl(orig) &&
+    origW >= 500 &&
+    origH >= 320 &&
+    origW <= 4200 &&
+    origH <= 4200
+  ) {
+    return orig;
+  }
+  if (isQualityPhotoUrl(thumb)) {
+    return preferHighResUrl(thumb);
+  }
+  if (isQualityPhotoUrl(orig)) {
+    return orig;
+  }
+  return null;
 }
 
 async function lookupWikipediaSearchImage(
@@ -60,17 +102,17 @@ async function lookupWikipediaSearchImage(
 ): Promise<string | null> {
   const url =
     `https://en.wikipedia.org/w/api.php?action=query&generator=search` +
-    `&gsrsearch=${encodeURIComponent(query)}&gsrlimit=3&prop=pageimages` +
-    `&piprop=thumbnail|original&pithumbsize=800&format=json`;
-  const res = await fetchWithTimeout(url);
+    `&gsrsearch=${encodeURIComponent(query)}&gsrlimit=6&prop=pageimages` +
+    `&piprop=thumbnail|original&pithumbsize=1400&format=json`;
+  const res = await fetchWithTimeout(url, 6000);
   if (!res.ok) return null;
   const data = (await res.json()) as WikiSearchResponse;
   const pages = Object.values(data.query?.pages ?? {});
   for (const page of pages) {
-    const src = page.thumbnail?.source || page.original?.source;
-    if (src && src.startsWith("http")) {
-      return src;
-    }
+    const thumb = page.thumbnail?.source;
+    const orig = page.original?.source;
+    if (isQualityPhotoUrl(thumb)) return preferHighResUrl(thumb);
+    if (isQualityPhotoUrl(orig)) return orig;
   }
   return null;
 }
@@ -80,38 +122,51 @@ async function lookupWikimediaCommonsImage(
 ): Promise<string | null> {
   const url =
     `https://commons.wikimedia.org/w/api.php?action=query&generator=search` +
-    `&gsrnamespace=6&gsrsearch=${encodeURIComponent(query)}&gsrlimit=3` +
-    `&prop=imageinfo&iiprop=url&iiurlwidth=800&format=json`;
-  const res = await fetchWithTimeout(url);
+    `&gsrnamespace=6&gsrsearch=${encodeURIComponent(query + " filetype:bitmap")}&gsrlimit=8` +
+    `&prop=imageinfo&iiprop=url|size&iiurlwidth=1600&format=json`;
+  const res = await fetchWithTimeout(url, 6500);
   if (!res.ok) return null;
   const data = (await res.json()) as {
     query?: {
       pages?: Record<
         string,
         {
-          imageinfo?: Array<{ thumburl?: string; url?: string }>;
+          title?: string;
+          imageinfo?: Array<{
+            thumburl?: string;
+            url?: string;
+            width?: number;
+            height?: number;
+          }>;
         }
       >;
     };
   };
   const pages = Object.values(data.query?.pages ?? {});
-  for (const page of pages) {
-    const info = page.imageinfo?.[0];
-    const src = info?.thumburl || info?.url;
-    if (
-      src &&
-      src.startsWith("http") &&
-      /\.(jpe?g|png|webp)(\?|$)/i.test(src)
-    ) {
-      return src;
-    }
-  }
-  return null;
+  // Sort landscape high-res photographs first
+  const scored = pages
+    .map((page) => {
+      const info = page.imageinfo?.[0];
+      const src = info?.thumburl || info?.url;
+      if (!src || !isQualityPhotoUrl(src) || BAD_IMAGE_RE.test(page.title || "")) {
+        return null;
+      }
+      const w = info?.width ?? 0;
+      const h = info?.height ?? 0;
+      if (w > 0 && h > 0 && (w < 600 || h < 380)) return null;
+      const isLandscape = w >= h;
+      const score = (isLandscape ? 2 : 0) + (w >= 1200 ? 1 : 0);
+      return { src: preferHighResUrl(src), score };
+    })
+    .filter((x): x is { src: string; score: number } => Boolean(x))
+    .sort((a, b) => b.score - a.score);
+
+  return scored[0]?.src ?? null;
 }
 
 /**
- * Resolves an Egyptology topic name or query (Arabic or English) into a reliable,
- * cached proxied image URL backed by our 400+ catalog & Wikipedia/Wikimedia Commons.
+ * Resolves an Egyptology or general visual topic name/query (Arabic or English)
+ * into a crisp, high-resolution, cached proxied photograph URL.
  */
 export async function resolveEgyptImage(
   rawQuery: string
@@ -125,7 +180,7 @@ export async function resolveEgyptImage(
     return cached ? toProxiedImageUrl(cached) : null;
   }
 
-  // Check our 400+ curated catalog first for exact Wikipedia article title
+  // Check our 6,586-entry curated catalog first for exact Wikipedia article title
   const catalogMatches = findCatalogMatches(trimmed, 1);
   const candidateTitle = catalogMatches[0]?.wikiTitle || trimmed;
 
@@ -139,9 +194,10 @@ export async function resolveEgyptImage(
       resolvedUrl = await lookupWikipediaSearchImage(candidateTitle);
     }
     if (!resolvedUrl) {
-      resolvedUrl = await lookupWikimediaCommonsImage(
-        `${candidateTitle} Egypt`
-      );
+      resolvedUrl = await lookupWikimediaCommonsImage(candidateTitle);
+    }
+    if (!resolvedUrl && candidateTitle !== trimmed) {
+      resolvedUrl = await lookupWikimediaCommonsImage(trimmed);
     }
   } catch {
     resolvedUrl = null;

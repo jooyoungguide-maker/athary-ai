@@ -1,0 +1,242 @@
+{
+  "entities": {
+    "UserPreference": {
+      "title": "UserPreference",
+      "description": "Private user reading preferences and AI answer depth settings.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "depth": {
+          "type": "string",
+          "enum": ["simple", "balanced", "academic"],
+          "description": "Preferred AI answer depth."
+        },
+        "userRole": {
+          "type": "string",
+          "enum": ["guide", "student", "researcher", ""],
+          "description": "Optional user reading persona."
+        },
+        "preferredLang": {
+          "type": "string",
+          "enum": ["ar", "en", "fr"],
+          "description": "Preferred response language."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": ["ownerId", "depth", "createdAt", "updatedAt"]
+    },
+    "SavedBook": {
+      "title": "SavedBook",
+      "description": "A library publication bookmarked by the user for quick cross-device access.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bookId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "author": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "year": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "language": {
+          "type": "string",
+          "enum": ["ar", "en", "fr"]
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["book", "magazine", "newspaper", "comic"]
+        },
+        "coverUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "pdfUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "downloadUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "savedAtMs": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "bookId", "title", "language", "pdfUrl", "downloadUrl", "savedAtMs", "createdAt", "updatedAt"]
+    },
+    "ReadingProgress": {
+      "title": "ReadingProgress",
+      "description": "Tracks the last read page of a publication for resume-reading sync.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bookId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "author": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "year": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "language": {
+          "type": "string",
+          "enum": ["ar", "en", "fr"]
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["book", "magazine", "newspaper", "comic"]
+        },
+        "coverUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "pdfUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "downloadUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "pageNum": {
+          "type": "number"
+        },
+        "numPages": {
+          "type": "number"
+        },
+        "updatedAtMs": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "bookId", "title", "language", "pdfUrl", "downloadUrl", "pageNum", "updatedAtMs", "createdAt", "updatedAt"]
+    },
+    "ChatSessionDoc": {
+      "title": "ChatSessionDoc",
+      "description": "Compact synced chat session (text-only messages, base64 blobs stripped).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "chatId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "createdAtMs": {
+          "type": "number"
+        },
+        "updatedAtMs": {
+          "type": "number"
+        },
+        "messages": {
+          "type": "array",
+          "description": "Bounded list (max 40 recent messages) synced as native Firestore maps."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "chatId", "title", "pinned", "createdAtMs", "updatedAtMs", "messages", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": { "$ref": "#/entities/UserPreference" },
+      "description": "Private reading style and answer depth preferences owned strictly by userId."
+    },
+    "/users/{userId}/savedBooks/{bookId}": {
+      "schema": { "$ref": "#/entities/SavedBook" },
+      "description": "Bookmarked publications owned strictly by userId."
+    },
+    "/users/{userId}/readingProgress/{bookId}": {
+      "schema": { "$ref": "#/entities/ReadingProgress" },
+      "description": "Last page reading progress records owned strictly by userId."
+    },
+    "/users/{userId}/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/ChatSessionDoc" },
+      "description": "Synced compact chat histories owned strictly by userId."
+    }
+  }
+}

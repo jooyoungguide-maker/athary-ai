@@ -1,11 +1,34 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowUp, FileText, Folder, Image as ImageIcon, Plus, X } from "lucide-react";
+import {
+  ArrowUp,
+  Camera,
+  Check,
+  FileText,
+  Film,
+  Folder,
+  Image as ImageIcon,
+  Plus,
+  Square,
+  X,
+} from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { ChatAttachment } from "../types/chat";
+import { ATHARY_SKILLS, getSkillById } from "../config/skills";
+import type { ChatAttachment, SkillId, VisualMediaMode } from "../types/chat";
+import { SkillIcon } from "./SkillIcons";
 
 interface ChatInputBarProps {
   onSend: (text: string, attachments: ChatAttachment[]) => void;
+  onStop?: () => void;
+  isGenerating?: boolean;
   disabled?: boolean;
+  activeSkillId?: SkillId | null;
+  visualMediaMode?: VisualMediaMode;
+  onSelectSkill?: (skillId: SkillId | null) => void;
+  onChangeMediaMode?: (mode: VisualMediaMode) => void;
+  onOpenSkills?: () => void;
+  isSplitView?: boolean;
+  splitBookTitle?: string;
+  splitBookPage?: number;
 }
 
 function compressImageDataUrl(
@@ -22,7 +45,6 @@ function compressImageDataUrl(
         resolve({ dataUrl, mimeType, base64Data });
         return;
       }
-
       if (width > height && width > maxDim) {
         height = Math.round((height * maxDim) / width);
         width = maxDim;
@@ -30,7 +52,6 @@ function compressImageDataUrl(
         width = Math.round((width * maxDim) / height);
         height = maxDim;
       }
-
       const canvas = document.createElement("canvas");
       canvas.width = width;
       canvas.height = height;
@@ -43,9 +64,7 @@ function compressImageDataUrl(
       ctx.drawImage(img, 0, 0, width, height);
       const outMime = "image/jpeg";
       const compressed = canvas.toDataURL(outMime, 0.86);
-      const base64Data = compressed.includes(",")
-        ? compressed.split(",")[1]
-        : "";
+      const base64Data = compressed.includes(",") ? compressed.split(",")[1] : "";
       resolve({ dataUrl: compressed, mimeType: outMime, base64Data });
     };
     img.onerror = () => {
@@ -92,8 +111,7 @@ function readFileAsAttachment(
         return;
       }
 
-      const rawDataUrl =
-        typeof reader.result === "string" ? reader.result : "";
+      const rawDataUrl = typeof reader.result === "string" ? reader.result : "";
       const detectedMime =
         file.type || (isImageFile ? "image/jpeg" : "application/pdf");
 
@@ -111,9 +129,7 @@ function readFileAsAttachment(
         return;
       }
 
-      const base64Data = rawDataUrl.includes(",")
-        ? rawDataUrl.split(",")[1]
-        : "";
+      const base64Data = rawDataUrl.includes(",") ? rawDataUrl.split(",")[1] : "";
       resolve({
         id: crypto.randomUUID(),
         name: file.name,
@@ -125,17 +141,24 @@ function readFileAsAttachment(
       });
     };
 
-    if (isTextLike) {
-      reader.readAsText(file);
-    } else {
-      reader.readAsDataURL(file);
-    }
+    if (isTextLike) reader.readAsText(file);
+    else reader.readAsDataURL(file);
   });
 }
 
 export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   onSend,
+  onStop,
+  isGenerating = false,
   disabled = false,
+  activeSkillId = null,
+  visualMediaMode = "video",
+  onSelectSkill,
+  onChangeMediaMode,
+  onOpenSkills,
+  isSplitView = false,
+  splitBookTitle,
+  splitBookPage,
 }) => {
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
@@ -144,7 +167,10 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const activeSkill = getSkillById(activeSkillId);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -187,7 +213,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
       );
       setAttachments((prev) => [...prev, ...loaded]);
     } catch {
-      // Ignore unreadable files
+      // ignore
     } finally {
       setMenuOpen(false);
       e.target.value = "";
@@ -200,7 +226,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   };
 
   const canSend =
-    !disabled && (text.trim().length > 0 || attachments.length > 0);
+    !disabled && !isGenerating && (text.trim().length > 0 || attachments.length > 0);
 
   const submitMessage = () => {
     if (!canSend) return;
@@ -208,9 +234,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
     setText("");
     setAttachments([]);
     setMenuOpen(false);
-    if (textareaRef.current) {
-      textareaRef.current.style.height = "auto";
-    }
+    if (textareaRef.current) textareaRef.current.style.height = "auto";
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -223,10 +247,14 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   return (
     <div
       ref={containerRef}
-      className="fixed bottom-0 left-0 right-0 z-30 pointer-events-none px-4 pb-6 pt-4 bg-gradient-to-t from-[#020014] via-[#020014]/70 to-transparent"
+      className={`shrink-0 z-30 px-2.5 sm:px-4 ${
+        isSplitView
+          ? "pb-[max(0.65rem,env(safe-area-inset-bottom))] pt-1.5"
+          : "pb-[max(0.9rem,env(safe-area-inset-bottom))] pt-1.5"
+      }`}
     >
-      <div className="max-w-2xl mx-auto relative pointer-events-auto">
-        {/* Popup menu anchored right above the + button */}
+      <div className="max-w-3xl mx-auto relative">
+        {/* All actions neatly consolidated inside the + menu */}
         <AnimatePresence>
           {menuOpen && (
             <motion.div
@@ -235,38 +263,79 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
               exit={{ opacity: 0, y: 6, scale: 0.96 }}
               transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
               role="menu"
-              aria-label="Upload options"
-              className="absolute right-0 bottom-full mb-3 w-52 bg-[#1c1c1e] rounded-[22px] p-1.5 shadow-[0_18px_45px_rgba(0,0,0,0.85)] border border-white/[0.06] space-y-1"
+              aria-label="Actions menu"
+              className="absolute right-0 bottom-full mb-3 w-52 bg-[#050505] rounded-2xl p-1.5 shadow-[0_18px_45px_rgba(0,0,0,0.88)] border border-white/15 space-y-1 z-40"
             >
               <button
                 type="button"
                 role="menuitem"
                 onClick={() => photoInputRef.current?.click()}
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl text-sm font-medium text-white hover:bg-white/[0.08] flex items-center justify-between transition-colors cursor-pointer"
+                className="w-full h-10 px-3.5 rounded-xl text-[13.5px] font-medium text-white hover:bg-[#161616] flex items-center justify-between transition-colors cursor-pointer"
               >
                 <span>Upload photos</span>
-                <ImageIcon className="w-5 h-5 text-white/90" />
+                <ImageIcon className="w-4 h-4 text-blue-400" />
               </button>
 
               <button
                 type="button"
                 role="menuitem"
                 onClick={() => fileInputRef.current?.click()}
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl text-sm font-medium text-white hover:bg-white/[0.08] flex items-center justify-between transition-colors cursor-pointer"
+                className="w-full h-10 px-3.5 rounded-xl text-[13.5px] font-medium text-white hover:bg-[#161616] flex items-center justify-between transition-colors cursor-pointer"
               >
                 <span>Upload file</span>
-                <Folder className="w-5 h-5 text-white/90 fill-white/90" />
+                <Folder className="w-4 h-4 text-blue-400" />
               </button>
+
+              <div className="my-1 border-t border-white/10" />
+
+              {ATHARY_SKILLS.map((skill) => {
+                const isSelected = activeSkillId === skill.id;
+                return (
+                  <button
+                    key={skill.id}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      onSelectSkill?.(isSelected ? null : skill.id);
+                      setMenuOpen(false);
+                      textareaRef.current?.focus();
+                    }}
+                    className={`w-full h-10 px-3 rounded-xl text-[13.5px] font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                      isSelected
+                        ? "bg-blue-600/20 text-blue-200 border border-blue-500/40"
+                        : "text-white hover:bg-[#161616] border border-transparent"
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2 min-w-0">
+                      <span className="w-5 h-5 rounded-md bg-white/95 flex items-center justify-center shrink-0">
+                        <SkillIcon skillId={skill.id} size={14} />
+                      </span>
+                      <span className="truncate">{skill.nameAr}</span>
+                    </span>
+                    {isSelected && (
+                      <Check className="w-3.5 h-3.5 text-blue-300 shrink-0" />
+                    )}
+                  </button>
+                );
+              })}
             </motion.div>
           )}
         </AnimatePresence>
 
-        {/* Hidden File Inputs */}
+        {/* Hidden file inputs */}
         <input
           ref={photoInputRef}
           type="file"
           accept="image/*"
           multiple
+          onChange={(e) => handleFilesSelected(e, "image")}
+          className="hidden"
+        />
+        <input
+          ref={cameraInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
           onChange={(e) => handleFilesSelected(e, "image")}
           className="hidden"
         />
@@ -279,39 +348,126 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
           className="hidden"
         />
 
-        {/* Floating Dark Pill Container */}
+        {/* Minimal Pure-Black Composer Card */}
         <div
-          className={`bg-[#1c1c1e] shadow-[0_14px_45px_rgba(0,0,0,0.8)] border border-white/[0.05] transition-all ${
-            attachments.length > 0 ? "rounded-[28px] p-2.5" : "rounded-full p-2"
+          className={`bg-[#050505] shadow-[0_14px_42px_rgba(0,0,0,0.78)] border border-white/16 transition-all focus-within:border-white/40 ${
+            attachments.length > 0 || activeSkill || splitBookTitle
+              ? "rounded-[26px] p-2.5"
+              : "rounded-[28px] p-2"
           }`}
         >
-          {/* Attachment Preview Strip */}
+          {/* Minimal Ask-Inside-Book indicator (visible only when Split View is open) */}
+          {splitBookTitle && (
+            <div
+              dir="auto"
+              className="flex items-center gap-2 px-2 pb-1.5 mb-1.5 border-b border-white/10 text-[11px] text-blue-300/90"
+            >
+              <span className="truncate flex-1">
+                {splitBookTitle}
+              </span>
+              {splitBookPage && (
+                <span className="text-neutral-400 tabular-nums shrink-0">
+                  p. {splitBookPage}
+                </span>
+              )}
+            </div>
+          )}
+          {/* Active Skill Strip */}
+          {activeSkill && (
+            <div
+              dir="rtl"
+              className="flex flex-wrap items-center justify-between gap-2 px-2 pb-2 mb-1.5 border-b border-white/12"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-6 h-6 rounded-lg bg-white/95 flex items-center justify-center shrink-0">
+                  <SkillIcon skillId={activeSkill.id} size={18} />
+                </div>
+                <span className="text-[12.5px] font-semibold truncate text-white">
+                  {activeSkill.nameAr}
+                </span>
+                {onSelectSkill && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectSkill(null)}
+                    aria-label="Clear active skill"
+                    className="w-5 h-5 rounded-full bg-white/12 hover:bg-white/22 text-white flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                {activeSkill.id === "visual_studio" && onChangeMediaMode && (
+                  <div className="inline-flex items-center bg-[#121212] rounded-lg p-0.5 border border-white/12">
+                    <button
+                      type="button"
+                      onClick={() => onChangeMediaMode("image")}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium cursor-pointer ${
+                        visualMediaMode === "image"
+                          ? "bg-blue-600 text-white"
+                          : "text-neutral-400 hover:text-white"
+                      }`}
+                    >
+                      <ImageIcon className="w-3 h-3" />
+                      <span>Image</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onChangeMediaMode("video")}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium cursor-pointer ${
+                        visualMediaMode === "video"
+                          ? "bg-blue-600 text-white"
+                          : "text-neutral-400 hover:text-white"
+                      }`}
+                    >
+                      <Film className="w-3 h-3" />
+                      <span>Video</span>
+                    </button>
+                  </div>
+                )}
+
+                {activeSkill.id === "ancient_translator" && (
+                  <button
+                    type="button"
+                    onClick={() => cameraInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold cursor-pointer"
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                    <span>Scan Script</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Attachments Preview */}
           {attachments.length > 0 && (
-            <div className="flex flex-wrap gap-2 px-2 pb-2.5">
+            <div className="flex flex-wrap gap-2 px-2 pb-2">
               {attachments.map((att) => (
                 <div
                   key={att.id}
-                  className="relative group flex items-center gap-2 bg-[#27272b] rounded-2xl p-1.5 pr-7 border border-white/10"
+                  className="relative flex items-center gap-2 bg-[#121212] rounded-xl p-1.5 pr-7 border border-white/12"
                 >
                   {att.kind === "image" && att.dataUrl ? (
                     <img
                       src={att.dataUrl}
                       alt={att.name}
-                      className="w-11 h-11 rounded-xl object-cover"
+                      className="w-10 h-10 rounded-lg object-cover"
                     />
                   ) : (
-                    <div className="w-9 h-9 rounded-xl bg-[#1400cc]/40 flex items-center justify-center">
-                      <FileText className="w-4 h-4 text-[#f4d35e]" />
+                    <div className="w-9 h-9 rounded-lg bg-blue-500/15 flex items-center justify-center">
+                      <FileText className="w-4 h-4 text-blue-400" />
                     </div>
                   )}
-                  <span className="text-xs text-white/85 max-w-[120px] truncate">
+                  <span className="text-xs text-white max-w-[120px] truncate">
                     {att.name}
                   </span>
                   <button
                     type="button"
                     onClick={() => removeAttachment(att.id)}
                     aria-label={`Remove ${att.name}`}
-                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-black/50 hover:bg-black/80 text-white/80 flex items-center justify-center cursor-pointer"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-black/70 hover:bg-black text-white flex items-center justify-center cursor-pointer"
                   >
                     <X className="w-3 h-3" />
                   </button>
@@ -320,45 +476,59 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
             </div>
           )}
 
-          {/* Input Row: Left Blue Send Arrow | Middle Textarea | Right + Button */}
-          <div className="flex items-end gap-2.5">
-            <button
-              type="button"
-              onClick={submitMessage}
-              disabled={!canSend}
-              aria-label="Send message"
-              className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 ${
-                canSend
-                  ? "bg-[#1400cc] hover:bg-[#1c00f5] active:scale-95 text-white shadow-[0_4px_16px_rgba(20,0,204,0.55)]"
-                  : "bg-[#1400cc]/75 text-white/75 cursor-not-allowed"
-              }`}
-            >
-              <ArrowUp className="w-5 h-5 stroke-[2.5]" />
-            </button>
+          {/* Clean Main Row: Send | Textarea | + */}
+          <div className="flex items-end gap-1.5 sm:gap-2">
+            {isGenerating && onStop ? (
+              <button
+                type="button"
+                onClick={onStop}
+                title="Stop generating"
+                aria-label="Stop generating"
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-blue-600 hover:bg-blue-500 text-white flex items-center justify-center shrink-0 transition-all cursor-pointer"
+              >
+                <Square className="w-3.5 h-3.5 fill-current" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={submitMessage}
+                disabled={!canSend}
+                aria-label="Send message"
+                className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center shrink-0 transition-all ${
+                  canSend
+                    ? "bg-blue-600 hover:bg-blue-500 active:scale-95 text-white shadow-[0_4px_14px_rgba(37,99,235,0.45)] cursor-pointer"
+                    : "bg-blue-600/35 text-white/55 cursor-not-allowed"
+                }`}
+              >
+                <ArrowUp className="w-4.5 h-4.5 sm:w-5 sm:h-5 stroke-[2.5]" />
+              </button>
+            )}
 
             <textarea
               ref={textareaRef}
               rows={1}
               value={text}
+              dir={activeSkill ? "rtl" : "auto"}
               onChange={(e) => {
                 setText(e.target.value);
                 adjustTextareaHeight();
               }}
               onKeyDown={handleKeyDown}
-              placeholder="Ask Athary AI anything..."
+              placeholder={activeSkill?.placeholderEn || "Ask Athary AI..."}
               aria-label="Ask Athary AI"
-              className="flex-1 bg-transparent text-white placeholder-white/40 text-[15px] leading-6 py-2.5 px-1 resize-none outline-none max-h-[140px] athary-scroll"
+              className="athary-ancient-font flex-1 min-w-0 bg-transparent placeholder-neutral-500 text-[16px] sm:text-[15px] leading-6 py-1.5 sm:py-2 px-1.5 resize-none outline-none max-h-[130px] athary-scroll text-white"
             />
 
+            {/* Single + Button holding Photos, Files & Skills */}
             <button
               type="button"
               onClick={() => setMenuOpen((prev) => !prev)}
-              aria-label="Open upload menu"
+              aria-label="Open actions menu"
               aria-expanded={menuOpen}
-              className="w-11 h-11 rounded-full text-white/90 hover:text-white hover:bg-white/[0.08] active:scale-95 flex items-center justify-center shrink-0 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full text-neutral-300 hover:text-white hover:bg-[#1a1a1a] flex items-center justify-center shrink-0 transition-all cursor-pointer"
             >
               <Plus
-                className={`w-6 h-6 transition-transform duration-150 ${
+                className={`w-5 h-5 transition-transform duration-150 ${
                   menuOpen ? "rotate-45" : ""
                 }`}
               />
