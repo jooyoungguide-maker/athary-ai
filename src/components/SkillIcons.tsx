@@ -11,7 +11,6 @@ const EXTRACTED_ICON_PATHS: Partial<Record<SkillId, string>> = {
   deep_research: "/assets/skills/deep_research.png",
   academic_research: "/assets/skills/academic_research.png",
   code_generator: "/assets/skills/code_generator.png",
-  visual_studio: "/assets/skills/visual_studio.png",
 };
 
 /**

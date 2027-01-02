@@ -64,22 +64,6 @@ export const ATHARY_SKILLS: AtharySkillDefinition[] = [
     accentHex: "#5855ff",
   },
   {
-    id: "visual_studio",
-    nameAr: "VisionCraft",
-    nameEn: "Image & Video",
-    taglineAr: "تصميم صور وفيديوهات متحركة",
-    taglineEn: "Posters, storyboards & motion",
-    descriptionAr:
-      "يبني لوحات بصرية قابلة للتحميل (PNG) وفيديوهات عرض متحركة (WebM) مع سيناريو ومؤثرات حركة وبرومبتات احترافية.",
-    descriptionEn:
-      "Creates downloadable visual posters (PNG) and animated storyboard videos (WebM) complete with scenes, camera direction, and polished prompts.",
-    placeholderAr: "صف الصورة أو الفيديو...",
-    placeholderEn: "Describe the image or video scene...",
-    starterPromptAr:
-      "صمّم فيديو قصيراً يحكي رحلة بناء الهرم الأكبر في الجيزة عند غروب الشمس",
-    accentHex: "#4338ca",
-  },
-  {
     id: "ancient_translator",
     nameAr: "Rosetta",
     nameEn: "Script Translator",

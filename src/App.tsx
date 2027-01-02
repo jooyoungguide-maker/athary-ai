@@ -25,7 +25,6 @@ import type {
   SkillId,
   UserMemoryProfile,
   UserProfile,
-  VisualMediaMode,
   VisualStudioPayload,
 } from "./types/chat";
 import { onAuthStateChanged, signInWithPopup, signOut } from "firebase/auth";
@@ -153,8 +152,6 @@ export default function App() {
     loadLibraryState(user?.email)
   );
   const [activeSkillId, setActiveSkillId] = useState<SkillId | null>(null);
-  const [visualMediaMode, setVisualMediaMode] =
-    useState<VisualMediaMode>("video");
   const [isLoading, setIsLoading] = useState(false);
   const [streamingMessageId, setStreamingMessageId] = useState<string | null>(
     null
@@ -687,7 +684,7 @@ export default function App() {
       let resolvedApiBase = apiBase;
       let lastNetworkErr: unknown = null;
 
-      const shouldStream = effectiveSkillId !== "visual_studio";
+      const shouldStream = true;
 
       const sendToServer = (base: string) =>
         fetch(`${base}/api/chat`, {
@@ -715,9 +712,6 @@ export default function App() {
                 }
               : {}),
             ...(effectiveSkillId ? { skillId: effectiveSkillId } : {}),
-            ...(effectiveSkillId === "visual_studio"
-              ? { mediaMode: visualMediaMode }
-              : {}),
           }),
         });
 
@@ -1446,9 +1440,7 @@ export default function App() {
               isGenerating={isGenerating}
               disabled={isGenerating}
               activeSkillId={activeSkillId}
-              visualMediaMode={visualMediaMode}
               onSelectSkill={setActiveSkillId}
-              onChangeMediaMode={setVisualMediaMode}
               onOpenSkills={() => setSkillsModalOpen(true)}
               isSplitView={Boolean(splitBook)}
               splitBookTitle={splitBook?.title}

@@ -478,7 +478,6 @@ const SKILL_LOADING_LABELS: Record<SkillId, string> = {
   deep_research: "DeepDive is researching sources...",
   academic_research: "Scholar is structuring the paper...",
   code_generator: "CodeForge is writing code...",
-  visual_studio: "VisionCraft is designing scenes...",
   ancient_translator: "Rosetta is reading the inscription...",
 };
 

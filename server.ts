@@ -10,7 +10,7 @@ import {
   runAtharyChat,
   runAtharyChatStream,
 } from "./server/chatEngine.ts";
-import { parseMediaMode, parseSkillId } from "./server/skills.ts";
+import { parseSkillId } from "./server/skills.ts";
 import { handleBookFileRequest } from "./server/bookProxy.ts";
 import { normalizeEgyptianText } from "./server/egyptNormalizer.ts";
 import {
@@ -874,12 +874,11 @@ async function startServer() {
       const parsedSkill = parseSkillId(skillId);
       const chatOpts = {
         skillId: parsedSkill,
-        mediaMode: parseMediaMode(mediaMode),
         userMemory: safeMemory,
         activeBook: safeActiveBook,
       };
 
-      if (stream === true && parsedSkill !== "visual_studio") {
+      if (stream === true) {
         res.status(200);
         res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
         res.setHeader("Cache-Control", "no-cache, no-transform");

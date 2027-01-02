@@ -1,4 +1,4 @@
-import type { SkillId, VisualMediaMode } from "../src/types/chat.ts";
+import type { SkillId } from "../src/types/chat.ts";
 
 export interface BackendSkillConfig {
   id: SkillId;
@@ -11,7 +11,6 @@ export const VALID_SKILL_IDS = new Set<SkillId>([
   "deep_research",
   "academic_research",
   "code_generator",
-  "visual_studio",
   "ancient_translator",
 ]);
 
@@ -19,10 +18,6 @@ export function parseSkillId(raw: unknown): SkillId | undefined {
   if (typeof raw !== "string") return undefined;
   const trimmed = raw.trim() as SkillId;
   return VALID_SKILL_IDS.has(trimmed) ? trimmed : undefined;
-}
-
-export function parseMediaMode(raw: unknown): VisualMediaMode {
-  return raw === "image" ? "image" : "video";
 }
 
 export const BACKEND_SKILL_CONFIGS: Record<SkillId, BackendSkillConfig> = {
@@ -68,14 +63,6 @@ export const BACKEND_SKILL_CONFIGS: Record<SkillId, BackendSkillConfig> = {
   2. **### الفكرة الرئيسية وطريقة التشغيل** (مختصرة وواضحة جداً).`,
   },
 
-  visual_studio: {
-    id: "visual_studio",
-    useSearch: true,
-    useHighThinking: true,
-    promptAddon: `### المهارة المفعّلة الآن: VisionCraft (Cinema Director & Art Studio)
-- مهمتك تصميم إخراج بصري سينمائي فائق الجودة (فيديو قصة متحرك أو لوحة بصرية احترافية) مع صور مرجعية حقيقية دقيقة لكل مشهد.`,
-  },
-
   ancient_translator: {
     id: "ancient_translator",
     useSearch: false,
@@ -93,50 +80,3 @@ export const BACKEND_SKILL_CONFIGS: Record<SkillId, BackendSkillConfig> = {
   5. **### السياق التاريخي ومستوى الدقة**: وضح نوع النص (جنائزي، ملكي، ديني، يومي، تجاري...) واذكر بوضوح أي أجزاء متآكلة أو غير واضحة في الصورة ولا تخترع قراءات غير مؤكدة.`,
   },
 };
-
-export function buildVisualStudioPrompt(
-  mode: VisualMediaMode,
-  candidateTitles: string[] = []
-): string {
-  const modeLabel =
-    mode === "video"
-      ? "فيديو وثائقي سينمائي متحرك (Cinema Documentary Video)"
-      : "لوحة بصرية احترافية عالية الدقة (Hero Visual Poster)";
-
-  const catalogHint =
-    candidateTitles.length > 0
-      ? `\nمراجع صور حقيقية مقترحة من الأرشيف (استخدم أدق وأقرب العناوين الإنجليزية لموضوع المستخدم ولا تخترع أسماء غير موجودة):\n- ${candidateTitles.slice(0, 10).join("\n- ")}\n`
-      : "";
-
-  return `أنت "VisionCraft" داخل أثري AI، مخرج سينمائي ومدير فني محترف لإنتاج ${modeLabel}.
-أرجع الرد بصيغة **JSON فقط بدون أي نص خارجه أو علامات markdown** بهذا الشكل بالضبط:
-{
-  "mode": "${mode}",
-  "title": "عنوان جذاب وقوي ومختصر بنفس لغة المستخدم (3-7 كلمات)",
-  "summary": "جملة واحدة قوية تصف الفكرة",
-  "style": "Cinematic Documentary / Golden Hour / Editorial Fine Art",
-  "aspectRatio": "${mode === "video" ? "16:9" : "1:1"}",
-  "artPromptEn": "Ultra-detailed cinematic photography description with camera lens, lighting, era accuracy, and mood",
-  "artPromptAr": "وصف فني سينمائي مركز بالعربية للمشهد",
-  "palette": ["#070b18", "#1d4ed8", "#f4c95d"],
-  "scenes": [
-    {
-      "title": "عنوان مشهد قصير",
-      "subtitle": "سطر سينمائي أنيق ومؤثر يظهر على الشاشة (أقل من 9 كلمات)",
-      "narration": "وصف مختصر في سطر واحد",
-      "durationSec": 4,
-      "cameraMove": "zoom-in",
-      "imageQuery": "Exact English Wikipedia article title with a real high-resolution photograph (NO maps, NO logos, NO coats of arms)",
-      "palette": ["#070b18", "#1d4ed8", "#f4c95d"]
-    }
-  ]
-}
-${catalogHint}
-قواعد صارمة لأعلى جودة بصرية:
-- **aspectRatio**: إذا طلب المستخدم ريلز / ستوري / شورتس / تيك توك / عمودي، اجعله \`"9:16"\`. إذا طلب مربع أو بوستر إنستغرام، اجعله \`"1:1"\`. غير ذلك \`"16:9"\` للسينما والفيديو أو \`"1:1"\` للبوستر.
-- **وضع video**: أنشئ **5 مشاهد وثائقية مترابطة** (بداية مشوقة ← تطور ← ذروة بصرية ← تفاصيل أثرية ← خاتمة مهيبة)، مدة كل مشهد 4 أو 5 ثوانٍ، ونوّع \`cameraMove\` بالتتابع بين \`zoom-in\`, \`pan-right\`, \`zoom-out\`, \`pan-left\`.
-- **وضع image**: أنشئ **مشهداً رئيسياً واحداً** مذهلاً (\`scenes\` بطول 1) بأقوى صورة فوتوغرافية حقيقية مطابقة للموضوع.
-- **أهم قاعدة لـ \`imageQuery\`**: اختر لكل مشهد **عنوان مقالة ويكيبيديا إنجليزية حقيقي ومختلف** يحتوي على صورة فوتوغرافية واضحة وعالية الدقة (تجنب تماماً الخرائط، الأعلام، الشعارات، المخططات). لا تكرر نفس العنوان بين المشاهد أبداً!
-- **subtitle**: جملة قصيرة سينمائية وقوية بدون حشو أو علامات تنصيص زائدة (4 إلى 8 كلمات فقط).
-- اختر ألوان \`palette\` داكنة فاخرة متناسقة مع مزاج الموضوع (داكن عميق + لون رئيسي + إضاءة ذهبية أو سماوية دافئة).`;
-}

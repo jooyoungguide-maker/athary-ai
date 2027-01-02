@@ -4,7 +4,6 @@ import {
   Camera,
   Check,
   FileText,
-  Film,
   Folder,
   Image as ImageIcon,
   Plus,
@@ -13,7 +12,7 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { ATHARY_SKILLS, getSkillById } from "../config/skills";
-import type { ChatAttachment, SkillId, VisualMediaMode } from "../types/chat";
+import type { ChatAttachment, SkillId } from "../types/chat";
 import { SkillIcon } from "./SkillIcons";
 
 interface ChatInputBarProps {
@@ -22,9 +21,7 @@ interface ChatInputBarProps {
   isGenerating?: boolean;
   disabled?: boolean;
   activeSkillId?: SkillId | null;
-  visualMediaMode?: VisualMediaMode;
   onSelectSkill?: (skillId: SkillId | null) => void;
-  onChangeMediaMode?: (mode: VisualMediaMode) => void;
   onOpenSkills?: () => void;
   isSplitView?: boolean;
   splitBookTitle?: string;
@@ -152,9 +149,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   isGenerating = false,
   disabled = false,
   activeSkillId = null,
-  visualMediaMode = "video",
   onSelectSkill,
-  onChangeMediaMode,
   onOpenSkills,
   isSplitView = false,
   splitBookTitle,
@@ -398,35 +393,6 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
               </div>
 
               <div className="flex items-center gap-1.5">
-                {activeSkill.id === "visual_studio" && onChangeMediaMode && (
-                  <div className="inline-flex items-center bg-[#121212] rounded-lg p-0.5 border border-white/12">
-                    <button
-                      type="button"
-                      onClick={() => onChangeMediaMode("image")}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium cursor-pointer ${
-                        visualMediaMode === "image"
-                          ? "bg-blue-600 text-white"
-                          : "text-neutral-400 hover:text-white"
-                      }`}
-                    >
-                      <ImageIcon className="w-3 h-3" />
-                      <span>Image</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onChangeMediaMode("video")}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium cursor-pointer ${
-                        visualMediaMode === "video"
-                          ? "bg-blue-600 text-white"
-                          : "text-neutral-400 hover:text-white"
-                      }`}
-                    >
-                      <Film className="w-3 h-3" />
-                      <span>Video</span>
-                    </button>
-                  </div>
-                )}
-
                 {activeSkill.id === "ancient_translator" && (
                   <button
                     type="button"

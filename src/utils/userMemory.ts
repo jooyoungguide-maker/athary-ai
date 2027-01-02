@@ -71,11 +71,20 @@ export function updateMemoryFromMessage(
   const isArabic = /[\u0600-\u06FF]/.test(clean);
   const isFrench =
     !isArabic && /\b(bonjour|merci|qui|est|dans|les|des|histoire|égypte)\b/i.test(clean);
+  const isClearEnglish =
+    !isArabic &&
+    !isFrench &&
+    /^[a-zA-Z0-9\s.,?!'"()\-:;]+$/.test(clean) &&
+    /\b(the|is|are|what|who|why|how|when|where|tell|explain|about|can|please|hello|hi)\b/i.test(
+      clean
+    );
   const preferredLang: UserMemoryProfile["preferredLang"] = isArabic
     ? "ar"
     : isFrench
       ? "fr"
-      : "en";
+      : isClearEnglish
+        ? "en"
+        : undefined;
 
   const topicSnippet = clean
     .replace(/\s+/g, " ")
@@ -95,7 +104,7 @@ export function updateMemoryFromMessage(
   const updated: UserMemoryProfile = {
     depth: nextDepth,
     recentTopics,
-    preferredLang,
+    ...(preferredLang ? { preferredLang } : {}),
   };
   saveUserMemory(updated);
   return updated;

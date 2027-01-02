@@ -2,7 +2,6 @@ export type SkillId =
   | "deep_research"
   | "academic_research"
   | "code_generator"
-  | "visual_studio"
   | "ancient_translator";
 
 export type VisualMediaMode = "image" | "video";

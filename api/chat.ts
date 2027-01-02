@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "http";
 import { parseErrorMessage, runAtharyChat } from "../server/chatEngine.ts";
-import { parseMediaMode, parseSkillId } from "../server/skills.ts";
+import { parseSkillId } from "../server/skills.ts";
 import {
   applyCorsHeaders,
   getHeaderValue,
@@ -143,7 +143,6 @@ export default async function handler(
       },
       {
         skillId: parseSkillId(body.skillId),
-        mediaMode: parseMediaMode(body.mediaMode),
         userMemory: safeMemory,
         activeBook: safeActiveBook,
       }

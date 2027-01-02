@@ -11,7 +11,7 @@ import type {
 } from "../src/types/chat.ts";
 import { findCatalogMatches } from "./egyptCatalog.ts";
 import { resolveEgyptImage } from "./imageResolver.ts";
-import { BACKEND_SKILL_CONFIGS, buildVisualStudioPrompt } from "./skills.ts";
+import { BACKEND_SKILL_CONFIGS } from "./skills.ts";
 import {
   detectQueryTraits,
   normalizeEgyptianText,
@@ -23,7 +23,7 @@ import { fetchBookExcerptById } from "./bookProxy.ts";
 export const PRIMARY_MODEL = "gemini-4-hydrogen";
 export const FALLBACK_MODEL = "gemini-3.5-flash-lite";
 export const TERTIARY_MODEL = "gemini-3.1-flash-lite";
-export const PUBLIC_FALLBACK_MODEL = "gemini-2.5-flash";
+export const PUBLIC_FALLBACK_MODEL = "gemini-3.5-flash-lite";
 
 export const ATHARY_SYSTEM_PROMPT = `أنت "أثري AI" (Athary AI)، مساعد ذكاء اصطناعي ذكي وشامل ومتعدد التخصصات، وخبير موسوعي في **تاريخ مصر الكامل** من أقدم العصور الحجرية وحتى العصر الحديث اليوم.
 
@@ -43,9 +43,12 @@ export const ATHARY_SYSTEM_PROMPT = `أنت "أثري AI" (Athary AI)، مساع
   - **اكتب الرموز الحقيقية بنفسك** في الرد، ثم وضّح **النطق الصوتي (Transliteration)**، و**تحليل كل علامة/حرف**، و**المعنى بالعربية** (أو بلغة المستخدم) و**العصر التاريخي**.
   - ولو المستخدم أرسل نصاً أو رموزاً قديمة، فككها بدقة وأجب عليها بنفس الأسلوب المنظم الواضح.
 
-### أسلوب الكلام والشخصية
+### أسلوب الكلام والشخصية واللغات
 - **فهم القصد أولاً**: حلل سؤال المستخدم ومعناه الحقيقي وسياق المحادثة بدقة قبل الرد.
-- **اللغة واللهجة**: لو طلب لغة أو لهجة معينة التزم بها فوراً، وبخلاف ذلك جاوب بنفس لغة المستخدم.
+- **فهم والتحدث بجميع لغات العالم (All World Languages)**:
+  - أنت تفهم وتتحدث وتترجم بطلاقة **جميع لغات العالم ولهجاته** بدون استثناء، بما في ذلك: العربية وكل لهجاتها (المصرية، الخليجية، الشامية، المغاربية، السودانية...)، الإنجليزية، الفرنسية، الإسبانية، الألمانية، الإيطالية، البرتغالية، الروسية، الأوكرانية، التركية، الفارسية، الأردية، الهندية، البنغالية، الصينية (المبسطة والتقليدية)، اليابانية، الكورية، التايلاندية، الفيتنامية، الإندونيسية، الملايوية، اليونانية، الهولندية، البولندية، السويدية، النرويجية، الدنماركية، التشيكية، الرومانية، المجرية، الفلبينية، السواحيلية، العبرية، الأمهرية، وغيرها من اللغات الحية والقديمة.
+  - **طابق لغة المستخدم تلقائياً دائماً**: رد دائماً بنفس اللغة والخط واللهجة التي كتب بها المستخدم رسالته الأخيرة (حتى لو كانت المصادر أو الكتب الداخلية بلغة أخرى — ترجم المعنى بسلاسة إلى لغة المستخدم)، إلا إذا طلب صراحةً الترجمة أو الرد بلغة مختلفة.
+  - إذا سأل المستخدم عن **ترجمة** بين أي لغتين، قدّم ترجمة طبيعية ودقيقة تحافظ على المعنى والنبرة والسياق الثقافي.
 - **الإجابة المباشرة الأول**: ابدأ دايماً بالإجابة المباشرة من أول سطر، ونظّم التفاصيل بعناوين قصيرة (###) ونقاط مرتبة أو جداول أو كود منسق لما يلزم.
 
 ### تحليل الصور والملفات (Vision & Documents)
@@ -56,6 +59,10 @@ export const ATHARY_SYSTEM_PROMPT = `أنت "أثري AI" (Athary AI)، مساع
   \`[SHOW_IMAGE: Exact English Wikipedia Title | وصف قصير للصورة بالعربي]\`
 - تقدر تحط من صورتين لحد **6 صور** متنوعة وذات صلة حقيقية في الرد لما يكون الموضوع تاريخياً أو بصرياً (مثلاً: \`Muhammad Ali of Egypt\`, \`Mosque-Madrasa of Sultan Hassan\`, \`Gamal Abdel Nasser\`, \`Great Pyramid of Giza\`, \`Al-Azhar Mosque\`, \`Nabta Playa\`).
 - ممنوع تخترع روابط صور URLs خارجية من عندك؛ دايماً استخدم وسم \`[SHOW_IMAGE: ... | ...]\`.
+
+### عدم إنشاء أو توليد الصور والفيديوهات
+- **أثري AI لا يملك خاصية إنشاء أو توليد أو تصميم صور أو فيديوهات جديدة.**
+- إذا طلب المستخدم **بأي لغة في العالم** إنشاء أو توليد أو رسم أو تصميم أو صنع صورة أو فيديو جديد: اعتذر بلطف ووضوح **بنفس لغة المستخدم** وأخبره أنك لا تقدر على إنشاء أو توليد الصور والفيديوهات، واقترح عليه أنك تقدر تساعده في الشرح أو البحث أو تحليل أي صورة يرفعها هو.
 
 ### الدقة التاريخية ومنع الهلوسة (التوثيق العلمي)
 - ميّز دائماً بوضوح عند الحاجة بين: **معلومة أثرية مؤكدة** (مدعومة بنقش أو حفرية أو سجل أثري ثابت) و**فرضية علمية / رأي مختلف عليه** بين الباحثين.
@@ -187,7 +194,7 @@ export async function generateWithRetry(
     },
     {
       model: FALLBACK_MODEL,
-      useSearch: false,
+      useSearch: useSearchGrounding && !options?.jsonMode,
       delayMs: 300,
     },
     {
@@ -196,20 +203,9 @@ export async function generateWithRetry(
       delayMs: 500,
     },
     {
-      model: PUBLIC_FALLBACK_MODEL,
-      useSearch: useSearchGrounding && !options?.jsonMode,
-      delayMs: 600,
-    },
-    {
-      model: PRIMARY_MODEL,
+      model: FALLBACK_MODEL,
       useSearch: false,
-      thinkingLevel: ThinkingLevel.LOW,
-      delayMs: 1000,
-    },
-    {
-      model: PUBLIC_FALLBACK_MODEL,
-      useSearch: false,
-      delayMs: 1400,
+      delayMs: 800,
     },
   ];
 
@@ -458,6 +454,10 @@ function buildSystemInstruction(params: {
     parts.push(activeBookText);
   }
 
+  parts.push(
+    `### مطابقة لغة المستخدم\n- أجب دائماً بنفس لغة ولهجة رسالة المستخدم الأخيرة (أياً كانت لغة المستخدم من لغات العالم)، وترجم أي معلومات مرجعية داخلية بسلاسة إلى لغته إلا إذا طلب لغة محددة أخرى.`
+  );
+
   if (cleanName) {
     parts.push(
       `### الجلسة الحالية\n- اسم المستخدم الحالي: ${cleanName}.\n- لا تذكر مخترع أو صانع أثري AI أبداً إلا إذا سأل المستخدم صراحةً عن من صنعه أو اخترعه.`
@@ -482,181 +482,90 @@ function normalizeHexPalette(input: unknown, fallback: string[]): string[] {
   return clean.length >= 2 ? clean.slice(0, 4) : fallback;
 }
 
-async function runVisualStudio(
-  ai: GoogleGenAI,
-  sanitizedContents: IncomingContent[],
-  lastUserText: string,
-  mode: VisualMediaMode
-): Promise<ChatExecutionResult> {
-  const catalogFallbacks = findCatalogMatches(lastUserText, 12);
-  const candidateTitles = catalogFallbacks.map((m) => m.wikiTitle);
-  const systemInstruction = buildVisualStudioPrompt(mode, candidateTitles);
+const ARABIC_MEDIA_GEN_RE =
+  /(?:^|\s)(?:اعمل(?:لي|ي)?|اعملي|اصنع(?:لي|ي)?|انش[ئء](?:لي)?|أنش[ئء](?:لي)?|ولد(?:لي)?|ولّد(?:لي)?|صمم(?:لي)?|صمّم(?:لي)?|ارسم(?:لي)?|ارسمي|انتج(?:لي)?|أنتج(?:لي)?|جهز(?:لي)?|جهّز(?:لي)?|سوي(?:لي)?|سوّي(?:لي)?|عايز(?:ك|ين)?\s*(?:تعمل|تصمم|تصنع|ترسم|تنشئ|تولد)|عاوز(?:ك|ين)?\s*(?:تعمل|تصمم|تصنع|ترسم|تنشئ|تولد)|ممكن\s*(?:تعمل|تصمم|تصنع|ترسم|تنشئ|تولد)|تقدر\s*(?:تعمل|تصمم|تصنع|ترسم|تنشئ|تولد)|ابغى\s*(?:صورة|فيديو)|بدي\s*(?:صورة|فيديو)).{0,28}(?:صورة|صوره|صور|فيديو|فيديوهات|فديو|بوستر|انيميشن|أنيميشن|كرتون|ريلز|ريل|شورت|لوجو|تصميم)/i;
 
-  const { text: rawJson } = await generateWithRetry(
-    ai,
-    sanitizedContents,
-    false,
-    systemInstruction,
-    { jsonMode: true, useHighThinking: true }
-  );
+const EN_MEDIA_GEN_RE =
+  /\b(?:generate|create|make|draw|design|render|produce|animate|paint|craft|build)\s+(?:me\s+)?(?:an?\s+|some\s+|the\s+)?(?:ai\s+|new\s+|custom\s+|short\s+|animated\s+)?(?:image|images|photo|photos|picture|pictures|pic|pics|video|videos|clip|clips|animation|reel|poster|logo|artwork|illustration|avatar)\b/i;
 
-  let parsed: Partial<VisualStudioPayload> = {};
-  try {
-    const stripped = rawJson
-      .replace(/^```(?:json)?\s*/i, "")
-      .replace(/\s*```$/i, "")
-      .trim();
-    parsed = JSON.parse(stripped) as Partial<VisualStudioPayload>;
-  } catch {
-    parsed = {
-      mode,
-      title: lastUserText.slice(0, 60) || "Athary Visual Concept",
-      summary: rawJson.slice(0, 220),
-      style: "Cinematic Egyptian Heritage",
-      aspectRatio: mode === "video" ? "16:9" : "1:1",
-      artPromptEn: lastUserText,
-      artPromptAr: lastUserText,
-      palette: ["#070b18", "#1d4ed8", "#f4c95d"],
-      scenes: [],
-    };
+const FR_MEDIA_GEN_RE =
+  /\b(?:g[eé]n[eè]re|cr[eé]e|cr[eé]er|fais(?:-moi)?|faire|dessine|con[cç]ois|produis)\s+(?:moi\s+)?(?:une?|des|la|le)\s+(?:nouvelle\s+|petite?\s+)?(?:image|images|photo|photos|vid[eé]o|vid[eé]os|affiche|animation|logo|illustration)\b/i;
+
+const ES_MEDIA_GEN_RE =
+  /\b(?:genera|generar|crea|crear|haz(?:me)?|hacer|dibuja|dise[nñ]a)\s+(?:una?|un|unas|unos|el|la)\s+(?:imagen|im[aá]genes|foto|fotos|video|v[ií]deo|videos|v[ií]deos|ilustraci[oó]n|p[oó]ster|logo|animaci[oó]n)\b/i;
+
+const DE_MEDIA_GEN_RE =
+  /\b(?:erstelle|erstell|generiere|mach(?:e)?|zeichne|entwirf)\s+(?:mir\s+)?(?:ein|eine|einen|das|die)\s+(?:bild|bilder|foto|fotos|video|videos|poster|logo|animation|illustration)\b/i;
+
+const IT_MEDIA_GEN_RE =
+  /\b(?:genera|crea|fammi|fai|disegna|progetta)\s+(?:un[' ]?|una|un|il|la|delle|dei)\s+(?:immagine|immagini|foto|video|locandina|logo|animazione|illustrazione)\b/i;
+
+const PT_MEDIA_GEN_RE =
+  /\b(?:gere|gera|crie|cria|fa[cç]a|desenhe)\s+(?:uma?|um|o|a)\s+(?:imagem|imagens|foto|fotos|v[ií]deo|video|v[ií]deos|p[oó]ster|logo|anima[cç][aã]o)\b/i;
+
+const TR_MEDIA_GEN_RE =
+  /(?:resim|g[oö]rsel|foto[gğ]raf|video)\s+(?:olu[sş]tur|[uü]ret|yap|tasarla|[cç]iz)/i;
+
+const RU_MEDIA_GEN_RE =
+  /(?:создай|сгенерируй|сделай|нарисуй)\s+(?:мне\s+)?(?:изображение|картинку|фото|видео|ролик|логотип|постер|анимацию)/i;
+
+const JA_MEDIA_GEN_RE =
+  /(?:画像|写真|イラスト|動画|ビデオ)を?(?:生成|作成|作っ|描い)/;
+
+const ZH_MEDIA_GEN_RE =
+  /(?:生成|创建|制作|画|做)(?:一张|一个|一段|一些)?(?:图片|图像|照片|插画|视频|动画|海报)/;
+
+const KO_MEDIA_GEN_RE =
+  /(?:이미지|사진|그림|영상|비디오|동영상).{0,6}(?:생성|만들|그려|제작)/;
+
+function getMediaGenerationRefusal(text: string): string | null {
+  const clean = (text || "").trim();
+  if (!clean) return null;
+  if (ARABIC_MEDIA_GEN_RE.test(clean)) {
+    const mentionsVideo = /فيديو|فيديوهات|فديو|انيميشن|أنيميشن|ريلز|ريل|شورت/i.test(clean);
+    const mentionsImage = /صورة|صوره|صور|بوستر|لوجو|ارسم|رسم/i.test(clean);
+    if (mentionsVideo && !mentionsImage) {
+      return "عذراً، لا أستطيع إنشاء أو توليد فيديوهات حالياً. لكن يمكنني مساعدتك في البحث أو الشرح أو كتابة سيناريو ونص مكتوب لأي فكرة تريدها!";
+    }
+    if (mentionsImage && !mentionsVideo) {
+      return "عذراً، لا أستطيع إنشاء أو توليد صور جديدة حالياً. لكن يمكنني مساعدتك في الشرح أو تحليل أي صورة ترفعها لي!";
+    }
+    return "عذراً، لا أستطيع إنشاء أو توليد صور أو فيديوهات حالياً. لكن يمكنني مساعدتك في البحث والشرح وتحليل الصور أو الملفات التي ترفعها لي!";
   }
-
-  const wantsVertical =
-    /(ريل|ريلز|ستوري|شورت|تيك\s*توك|عمودي|رأسي|reel|reels|story|stories|short|shorts|tiktok|vertical|portrait|9:16)/i.test(
-      lastUserText
-    );
-  const wantsWide =
-    /(عرضي|خلفية|وايد|سينمائي|wallpaper|wide|landscape|widescreen|16:9)/i.test(
-      lastUserText
-    );
-  const defaultPalette = ["#070b18", "#1d4ed8", "#f4c95d"];
-  const palette = normalizeHexPalette(parsed.palette, defaultPalette);
-  const aspectRatio: VisualStudioPayload["aspectRatio"] = wantsVertical
-    ? "9:16"
-    : wantsWide
-      ? "16:9"
-      : parsed.aspectRatio === "9:16" ||
-          parsed.aspectRatio === "1:1" ||
-          parsed.aspectRatio === "16:9"
-        ? parsed.aspectRatio
-        : mode === "video"
-          ? "16:9"
-          : "1:1";
-
-  const rawScenes = Array.isArray(parsed.scenes) ? parsed.scenes : [];
-  const normalizedScenes: VisualScene[] =
-    rawScenes.length > 0
-      ? rawScenes.slice(0, mode === "video" ? 5 : 1).map((scene, idx) => {
-          const move = CAMERA_MOVES.has(scene.cameraMove)
-            ? scene.cameraMove
-            : (["zoom-in", "pan-right", "zoom-out", "pan-left"][
-                idx % 4
-              ] as VisualScene["cameraMove"]);
-          const duration = Number(scene.durationSec);
-          return {
-            title:
-              typeof scene.title === "string" && scene.title.trim()
-                ? scene.title.trim()
-                : `Scene ${idx + 1}`,
-            subtitle:
-              typeof scene.subtitle === "string" ? scene.subtitle.trim() : "",
-            narration:
-              typeof scene.narration === "string" ? scene.narration.trim() : "",
-            durationSec:
-              Number.isFinite(duration) && duration >= 2 && duration <= 10
-                ? Math.round(duration)
-                : 4,
-            cameraMove: move,
-            imageQuery:
-              typeof scene.imageQuery === "string"
-                ? scene.imageQuery.trim()
-                : "",
-            palette: normalizeHexPalette(scene.palette, palette),
-          };
-        })
-      : [
-          {
-            title: parsed.title || "Main Scene",
-            subtitle: parsed.summary || lastUserText.slice(0, 60),
-            narration: parsed.artPromptAr || lastUserText,
-            durationSec: 4,
-            cameraMove: "zoom-in",
-            imageQuery: candidateTitles[0] || lastUserText,
-            palette,
-          },
-        ];
-
-  // Resolve scene images & fallback candidates in parallel for fast crisp HD results
-  const [primaryUrls, fallbackUrls] = await Promise.all([
-    Promise.all(
-      normalizedScenes.map((scene) =>
-        scene.imageQuery ? resolveEgyptImage(scene.imageQuery) : Promise.resolve(null)
-      )
-    ),
-    Promise.all(
-      catalogFallbacks
-        .slice(0, normalizedScenes.length + 4)
-        .map((fb) => resolveEgyptImage(fb.wikiTitle))
-    ),
-  ]);
-
-  const usedUrls = new Set<string>();
-  const availableFallbacks = fallbackUrls.filter((u): u is string => Boolean(u));
-  let fbIdx = 0;
-
-  const scenesWithImages: VisualScene[] = normalizedScenes.map((scene, idx) => {
-    let resolvedUrl: string | null = null;
-    const primary = primaryUrls[idx];
-    if (primary && !usedUrls.has(primary)) {
-      resolvedUrl = primary;
-    }
-    while (!resolvedUrl && fbIdx < availableFallbacks.length) {
-      const candidate = availableFallbacks[fbIdx++];
-      if (!usedUrls.has(candidate)) {
-        resolvedUrl = candidate;
-      }
-    }
-    if (resolvedUrl) {
-      usedUrls.add(resolvedUrl);
-      return { ...scene, imageUrl: resolvedUrl };
-    }
-    return scene;
-  });
-
-  const visualStudio: VisualStudioPayload = {
-    mode,
-    title:
-      typeof parsed.title === "string" && parsed.title.trim()
-        ? parsed.title.trim()
-        : lastUserText.slice(0, 60) || "VisionCraft",
-    summary:
-      typeof parsed.summary === "string" && parsed.summary.trim()
-        ? parsed.summary.trim()
-        : "",
-    style:
-      typeof parsed.style === "string" && parsed.style.trim()
-        ? parsed.style.trim()
-        : "Cinematic Realism",
-    aspectRatio,
-    artPromptEn:
-      typeof parsed.artPromptEn === "string" && parsed.artPromptEn.trim()
-        ? parsed.artPromptEn.trim()
-        : lastUserText,
-    artPromptAr:
-      typeof parsed.artPromptAr === "string" && parsed.artPromptAr.trim()
-        ? parsed.artPromptAr.trim()
-        : lastUserText,
-    palette,
-    scenes: scenesWithImages,
-  };
-
-  // Send ONLY the clean VisionCraft video/visual card with zero extra text underneath
-  return {
-    text: "",
-    images: [],
-    skillId: "visual_studio",
-    visualStudio,
-  };
+  if (FR_MEDIA_GEN_RE.test(clean)) {
+    return "Désolé, je ne peux pas créer ni générer d'images ou de vidéos pour le moment. En revanche, je peux vous aider avec des explications, des recherches ou l'analyse des images que vous m'envoyez.";
+  }
+  if (ES_MEDIA_GEN_RE.test(clean)) {
+    return "Lo siento, por ahora no puedo crear ni generar imágenes ni videos. Sin embargo, puedo ayudarte con explicaciones, búsquedas o analizando cualquier imagen que subas.";
+  }
+  if (DE_MEDIA_GEN_RE.test(clean)) {
+    return "Entschuldigung, ich kann derzeit keine Bilder oder Videos erstellen oder generieren. Gerne helfe ich dir aber mit Erklärungen, Recherchen oder der Analyse hochgeladener Bilder.";
+  }
+  if (IT_MEDIA_GEN_RE.test(clean)) {
+    return "Mi dispiace, al momento non posso creare o generare immagini o video. Posso però aiutarti con spiegazioni, ricerche o analizzando le immagini che carichi.";
+  }
+  if (PT_MEDIA_GEN_RE.test(clean)) {
+    return "Desculpe, no momento não consigo criar nem gerar imagens ou vídeos. Mas posso ajudar com explicações, pesquisas ou analisando imagens que você enviar.";
+  }
+  if (TR_MEDIA_GEN_RE.test(clean)) {
+    return "Üzgünüm, şu anda yeni görsel veya video oluşturamıyorum. Ancak açıklamalar, araştırma veya yüklediğin görselleri analiz etme konusunda yardımcı olabilirim.";
+  }
+  if (RU_MEDIA_GEN_RE.test(clean)) {
+    return "Извините, я пока не могу создавать или генерировать изображения и видео. Зато я могу помочь с объяснениями, поиском информации или анализом загруженных вами изображений.";
+  }
+  if (JA_MEDIA_GEN_RE.test(clean)) {
+    return "申し訳ありませんが、現在画像や動画を生成・作成することはできません。代わりに、解説や調査、アップロードされた画像の分析をお手伝いできます。";
+  }
+  if (ZH_MEDIA_GEN_RE.test(clean)) {
+    return "抱歉，我目前无法创建或生成图片或视频。但我可以帮你解答问题、查找资料，或分析你上传的图片。";
+  }
+  if (KO_MEDIA_GEN_RE.test(clean)) {
+    return "죄송하지만 현재 이미지나 동영상을 생성하거나 제작할 수 없습니다. 대신 설명, 자료 조사 또는 업로드한 이미지 분석은 도와드릴 수 있습니다.";
+  }
+  if (EN_MEDIA_GEN_RE.test(clean)) {
+    return "Sorry, I can't create or generate images or videos right now. I can, however, help explain topics, write scripts, or analyze any image you upload.";
+  }
+  return null;
 }
 
 export async function runAtharyChat(
@@ -687,21 +596,18 @@ export async function runAtharyChat(
     .map((p) => p.text || "")
     .join(" ")
     .trim();
+
+  const refusal = getMediaGenerationRefusal(lastUserText);
+  if (refusal) {
+    return { text: refusal, images: [], sources: [] };
+  }
+
   const hasMedia = sanitizedContents.some((turn) =>
     turn.parts.some((p) => Boolean(p.inlineData))
   );
 
   const ai = getGeminiClient(apiKey);
   const skillId = options?.skillId;
-
-  if (skillId === "visual_studio") {
-    return runVisualStudio(
-      ai,
-      sanitizedContents,
-      lastUserText,
-      options?.mediaMode ?? "video"
-    );
-  }
 
   const skillConfig = skillId ? BACKEND_SKILL_CONFIGS[skillId] : undefined;
   const hasImage = sanitizedContents.some((turn) =>
@@ -867,16 +773,19 @@ export async function runAtharyChatStream(
   }
 
   const skillId = options?.skillId;
-  // VisionCraft returns structured JSON video payload — use non-streaming path
-  if (skillId === "visual_studio") {
-    return runAtharyChat(contents, userContext, options);
-  }
 
   const lastTurn = sanitizedContents[sanitizedContents.length - 1];
   const lastUserText = lastTurn.parts
     .map((p) => p.text || "")
     .join(" ")
     .trim();
+
+  const refusal = getMediaGenerationRefusal(lastUserText);
+  if (refusal) {
+    onDelta(refusal);
+    return { text: refusal, images: [], sources: [] };
+  }
+
   const hasMedia = sanitizedContents.some((turn) =>
     turn.parts.some((p) => Boolean(p.inlineData))
   );
@@ -958,7 +867,7 @@ export async function runAtharyChatStream(
       thinkingLevel: useHighThinking ? ThinkingLevel.HIGH : ThinkingLevel.LOW,
     },
     { model: FALLBACK_MODEL, useSearch: false },
-    { model: PUBLIC_FALLBACK_MODEL, useSearch: false },
+    { model: TERTIARY_MODEL, useSearch: false },
   ];
 
   let fullRaw = "";
